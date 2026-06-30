@@ -12,6 +12,8 @@ import com.ultramega.playershells.utils.ShellPlayer;
 
 import javax.annotation.Nullable;
 
+import java.util.Set;
+
 import com.mojang.authlib.GameProfile;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -33,6 +35,7 @@ import net.minecraft.server.players.PlayerList;
 import net.minecraft.stats.ServerStatsCounter;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.RelativeMovement;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -141,7 +144,7 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
         }
         this.dead = false;
 
-        this.teleportTo(targetLevel, x, y, z, yaw, 0);
+        this.teleportTo(targetLevel, x, y, z, Set.of(), yaw, 0);
         this.setDeltaMovement(0.0, 0.0, 0.0);
 
         final ServerPlayer serverPlayer = (ServerPlayer) (Object) this;
@@ -245,7 +248,7 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
     }
 
     @Shadow
-    public abstract void teleportTo(ServerLevel newLevel, double x, double y, double z, float yaw, float pitch);
+    public abstract boolean teleportTo(ServerLevel newLevel, double x, double y, double z, Set<RelativeMovement> relativeMovements, float yaw, float pitch);
 
     @Shadow
     protected abstract void tellNeutralMobsThatIDied();

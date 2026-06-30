@@ -9,7 +9,6 @@ import com.ultramega.playershells.packet.c2s.ShellButtonPressedPacket;
 import com.ultramega.playershells.registry.ModSoundEvents;
 import com.ultramega.playershells.utils.SoundHandler;
 
-import java.util.List;
 import javax.annotation.Nullable;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -27,7 +26,6 @@ import static com.ultramega.playershells.PlayerShells.MODID;
 public class ShellForgeScreen extends AbstractContainerScreen<ShellForgeContainerMenu> {
     private static final ResourceLocation BACKGROUND = new ResourceLocation(MODID, "textures/gui/shell_forge.png");
     private static final ResourceLocation SLOT_SPRITE = new ResourceLocation(MODID, "textures/gui/slot.png");
-    private static final int ENERGY_BAR_HEIGHT = 52;
     private static final float STATUS_TEXT_SCALE = 0.5F;
 
     @Nullable
@@ -110,23 +108,11 @@ public class ShellForgeScreen extends AbstractContainerScreen<ShellForgeContaine
                 poseStack.popPose();
             }
         }
-
-        // Draw energy bar
-        graphics.blit(BACKGROUND, this.leftPos + 8, this.topPos + 18, 176, 0, 6, ENERGY_BAR_HEIGHT);
-        final int energyAmount = this.getMenu().getBlockEntity().energyStorage.getEnergyStored();
-        final int energyMaxStored = this.getMenu().getBlockEntity().energyStorage.getMaxEnergyStored();
-        final int energyLevel = (int) (energyAmount * (ENERGY_BAR_HEIGHT / (float) energyMaxStored));
-        graphics.blit(BACKGROUND, this.leftPos + 8, this.topPos + 18, 8, 18, 6, ENERGY_BAR_HEIGHT - energyLevel);
     }
 
     @Override
     protected void renderTooltip(final GuiGraphics graphics, final int mouseX, final int mouseY) {
         super.renderTooltip(graphics, mouseX, mouseY);
-
-        if (this.isHovering(7, 18, 8, ENERGY_BAR_HEIGHT + 1, mouseX, mouseY)) {
-            graphics.renderTooltip(this.font, List.of(Component.translatable("gui.playershells.energy",
-                this.getMenu().getBlockEntity().energyStorage.getEnergyStored()).getVisualOrderText()), mouseX, mouseY);
-        }
     }
 
     @Nullable

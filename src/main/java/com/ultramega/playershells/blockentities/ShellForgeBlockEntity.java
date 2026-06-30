@@ -10,7 +10,6 @@ import com.ultramega.playershells.registry.ModItems;
 import com.ultramega.playershells.registry.ModSoundEvents;
 import com.ultramega.playershells.storage.ShellSavedData;
 import com.ultramega.playershells.storage.ShellState;
-import com.ultramega.playershells.utils.ObservableEnergyStorage;
 import com.ultramega.playershells.utils.OwnerData;
 import com.ultramega.playershells.utils.PositionReference;
 import com.ultramega.playershells.utils.ShellPlayer;
@@ -47,7 +46,6 @@ import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.energy.IEnergyStorage;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.ItemStackHandler;
 
@@ -70,14 +68,7 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
             ShellForgeBlockEntity.super.setChanged();
         }
     };
-    public final ObservableEnergyStorage energyStorage = new ObservableEnergyStorage(Config.SHELL_FORGE_ENERGY_CAPACITY.get()) {
-        @Override
-        public void onEnergyChanged() {
-            ShellForgeBlockEntity.this.setChanged();
-        }
-    };
 
-    private LazyOptional<IEnergyStorage> energyCapability = LazyOptional.of(() -> this.energyStorage);
     private LazyOptional<IItemHandler> itemHandlerCapability = LazyOptional.of(() -> this.inventoryHandler);
 
     private UUID playerUuid = EMPTY_UUID;
@@ -97,8 +88,6 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
 
     public static void serverTick(final Level level, final BlockPos pos, final BlockState state, final ShellForgeBlockEntity blockEntity) {
         blockEntity.updatePlayerStateAndOpened(state, pos);
-
-        blockEntity.drainEnergyPassive();
 
         // Decay/Exterminating shell stuff
         if (blockEntity.shellState == ShellStates.DECAYING || blockEntity.shellState == ShellStates.EXTERMINATING) {
@@ -171,19 +160,6 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    private void drainEnergyPassive() { //TODO: decying doesn't stop
-        if (this.shellState == ShellStates.EXTERMINATE) {
-            final int simulateExtract = this.energyStorage.extractEnergy(Config.SHELL_FORGE_ENERGY_USAGE_MAINTENANCE.get(), true);
-            if (simulateExtract != Config.SHELL_FORGE_ENERGY_USAGE_MAINTENANCE.get()) {
-                this.shellState = ShellStates.DECAYING;
-                this.setChanged();
-            } else {
-                this.energyStorage.extractEnergy(Config.SHELL_FORGE_ENERGY_USAGE_MAINTENANCE.get(), false);
-                this.setChanged();
-            }
-        }
-    }
-
     private void updateShellCreationProgressOnClient() {
         if (this.level instanceof ServerLevel serverLevel) {
             ShellSavedData.getShellData(serverLevel).updateShellCreationProgress(this.playerUuid, this.shellUuid, this.shellPercentage);
@@ -226,7 +202,6 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         final OwnerData ownerData = OwnerData.getFromStack(this.inventoryHandler.getStackInSlot(0));
         final UUID playerUUID = Objects.requireNonNull(ownerData, "OwnerData must exist when canCreateShell() is true").playerUUID();
 
-        this.energyStorage.extractEnergy(Config.SHELL_FORGE_ENERGY_USAGE_CREATION.get(), false);
         this.inventoryHandler.extractItem(0, 64, false);
         this.setPlayerUuid(playerUUID);
         this.shellState = ShellStates.CREATING;
@@ -256,8 +231,6 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
     }
 
     public boolean canCreateShell() {
-        final int energyNeeded = Config.SHELL_FORGE_ENERGY_USAGE_CREATION.get();
-
         final ItemStack stack = this.inventoryHandler.getStackInSlot(0);
         if (stack.isEmpty() || !stack.is(ModItems.DNA.get()) || OwnerData.getFromStack(stack) == null) {
             return false;
@@ -265,11 +238,6 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
 
         final boolean canExtractStack = this.inventoryHandler.extractItem(0, 64, true).getCount() >= 64;
         if (!canExtractStack) {
-            return false;
-        }
-
-        final int simulatedExtract = this.energyStorage.extractEnergy(energyNeeded, true);
-        if (simulatedExtract < energyNeeded) {
             return false;
         }
 
@@ -311,9 +279,6 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         if (tag.contains("inv")) {
             this.inventoryHandler.deserializeNBT(tag.getCompound("inv"));
         }
-        if (tag.contains("energy")) {
-            this.energyStorage.deserializeNBT(tag.get("energy"));
-        }
         if (tag.contains("playerUuid")) {
             this.playerUuid = tag.getUUID("playerUuid");
         }
@@ -339,7 +304,6 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         super.saveAdditional(tag);
 
         tag.put("inv", this.inventoryHandler.serializeNBT());
-        tag.put("energy", this.energyStorage.serializeNBT());
         tag.putUUID("playerUuid", this.playerUuid);
         tag.putInt("playerState", this.playerState.ordinal());
         tag.putUUID("shellUuid", this.shellUuid);
@@ -377,22 +341,17 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
     @Override
     public void invalidateCaps() {
         super.invalidateCaps();
-        this.energyCapability.invalidate();
         this.itemHandlerCapability.invalidate();
     }
 
     @Override
     public void reviveCaps() {
         super.reviveCaps();
-        this.energyCapability = LazyOptional.of(() -> this.energyStorage);
         this.itemHandlerCapability = LazyOptional.of(() -> this.inventoryHandler);
     }
 
     @Override
     public <T> LazyOptional<T> getCapability(final Capability<T> cap, @Nullable final Direction side) {
-        if (cap == ForgeCapabilities.ENERGY) {
-            return this.energyCapability.cast();
-        }
         if (cap == ForgeCapabilities.ITEM_HANDLER) {
             return this.itemHandlerCapability.cast();
         }
