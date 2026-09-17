@@ -37,12 +37,14 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.RelativeMovement;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.Team;
 import net.minecraft.world.scores.Team.Visibility;
 import net.minecraftforge.event.ForgeEventFactory;
@@ -69,6 +71,15 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
     @Final
     public ServerPlayerGameMode gameMode;
 
+    @Unique
+    public boolean infLifeShell = true;
+
+    @Unique
+    public String playerType = "default";
+
+    @Unique
+    public boolean isShellTeleporting = false;
+
     public MixinServerPlayer(final Level level, final BlockPos pos, final float rotY, final GameProfile gameProfile) {
         super(level, pos, rotY, gameProfile);
     }
@@ -78,9 +89,9 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
         if (!Config.TRANSFER_INTO_SHELL_AFTER_DEATH.get()) {
             return;
         }
-
+        if (this.infLifeShell) return;
         final ShellState shellState = ShellSavedData.getShellData(this.serverLevel())
-            .getNearestActive(this.getUUID(), this.level().dimension().location(), this.blockPosition());
+                .getNearestActive(this.getUUID(), this.level().dimension().location(), this.blockPosition());
         if (shellState == null) {
             return;
         }
@@ -117,6 +128,7 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
 
     @Override
     public void playershells$applyData(final CompoundTag tag, final PositionReference posReference) {
+        this.isShellTeleporting = true;
         if (this.getServer() == null) {
             return;
         }
@@ -161,6 +173,7 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
         }
 
         ModNetworking.sendToPlayer(serverPlayer, new FinishedSyncPacket());
+        this.isShellTeleporting = false;
     }
 
     @Override
@@ -185,9 +198,9 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
             final Component betterDeathMessage = Component.literal(deathMessage.getString() + ". " + transferredMessage.getString());
             this.connection.send(new ClientboundPlayerCombatKillPacket(this.getId(), betterDeathMessage), PacketSendListener.exceptionallySend(() -> {
                 final Component component1 = Component.translatable("death.attack.message_too_long", Component.literal(betterDeathMessage.getString(256))
-                    .withStyle(ChatFormatting.YELLOW));
+                        .withStyle(ChatFormatting.YELLOW));
                 final Component component2 = Component.translatable("death.attack.even_more_magic", this.getDisplayName()).withStyle((style) -> style
-                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, component1)));
+                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, component1)));
                 return new ClientboundPlayerCombatKillPacket(this.getId(), component2);
             }));
             final Team team = this.getTeam();
@@ -264,4 +277,36 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
 
     @Shadow
     protected abstract void storeGameTypes(CompoundTag tag);
+
+    @Unique
+    public void playershells$setInfLifeShell(boolean isInf) {
+        this.infLifeShell = isInf;
+    }
+
+    @Unique
+    public boolean playershells$isInfLifeShell() {
+        return this.infLifeShell;
+    }
+
+    @Unique
+    public void playershells$setPlayerType(String playerType) {
+        this.playerType = playerType;
+    }
+
+    @Unique
+    public String playershells$getPlayerType() {
+        return this.playerType;
+    }
+
+    @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
+    public void readAdditionalSaveData(CompoundTag pCompound, CallbackInfo ci) {
+        if (pCompound.contains("infLifeShell")) this.infLifeShell = pCompound.getBoolean("infLifeShell");
+        if (pCompound.contains("playerType")) this.playerType = pCompound.getString("playerType");
+    }
+
+    @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
+    public void addAdditionalSaveData(CompoundTag pCompound, CallbackInfo ci) {
+        pCompound.putBoolean("infLifeShell", this.infLifeShell);
+        pCompound.putString("playerType", this.playerType);
+    }
 }

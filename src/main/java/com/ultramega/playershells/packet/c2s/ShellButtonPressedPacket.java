@@ -26,7 +26,7 @@ public record ShellButtonPressedPacket(BlockPos shellForgePos) {
                 return;
             }
             if (player.level().getBlockEntity(data.shellForgePos) instanceof ShellForgeBlockEntity blockEntity) {
-                blockEntity.shellButtonPressed();
+                blockEntity.shellButtonPressed(player);
             }
         });
         context.setPacketHandled(true);

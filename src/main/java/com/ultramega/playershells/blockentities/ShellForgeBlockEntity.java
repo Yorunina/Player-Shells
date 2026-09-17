@@ -214,6 +214,34 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         this.setChanged();
     }
 
+    public void createShellByUUID(final UUID playerUUID) {
+        this.setPlayerUuid(playerUUID);
+        this.shellPercentage = 100;
+        this.shellState = ShellStates.EXTERMINATE;
+        if (this.level instanceof ServerLevel serverLevel) {
+            this.shellUuid = UUID.randomUUID();
+            ShellSavedData.getShellData(serverLevel).add(this.playerUuid, new ShellState(
+                    this.shellUuid, new PositionReference(this.getBlockPos(), this.getBlockState().getValue(FACING), this.level.dimension().location()),
+                    this.createFreshPlayerData(serverLevel), 100));
+            ShellSavedData.getShellData(serverLevel).updateShellCreationProgress(this.playerUuid, this.shellUuid, 100);
+        }
+        this.setChanged();
+    }
+
+    public void createShellByData(final UUID playerUUID, CompoundTag playerData) {
+        this.setPlayerUuid(playerUUID);
+        this.shellPercentage = 100;
+        this.shellState = ShellStates.EXTERMINATE;
+        if (this.level instanceof ServerLevel serverLevel) {
+            this.shellUuid = UUID.randomUUID();
+            ShellSavedData.getShellData(serverLevel).add(this.playerUuid, new ShellState(
+                    this.shellUuid, new PositionReference(this.getBlockPos(), this.getBlockState().getValue(FACING), this.level.dimension().location()),
+                    playerData, 100));
+            ShellSavedData.getShellData(serverLevel).updateShellCreationProgress(this.playerUuid, this.shellUuid, 100);
+        }
+        this.setChanged();
+    }
+
     public void exterminateShell() {
         this.setPlayerUuid(EMPTY_UUID);
         this.shellPercentage = 0;
@@ -225,7 +253,7 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         this.setChanged();
     }
 
-    private CompoundTag createFreshPlayerData(final ServerLevel serverLevel) {
+    public CompoundTag createFreshPlayerData(final ServerLevel serverLevel) {
         return FakePlayerFactory.get(serverLevel, new GameProfile(UUID.randomUUID(), "PlayerShells"))
             .saveWithoutId(new CompoundTag());
     }
@@ -263,10 +291,13 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         }
     }
 
-    public void shellButtonPressed() {
+    public void shellButtonPressed(final Player player) {
         if (this.shellState == ShellStates.CREATE) {
             this.createShell();
         } else if (this.shellState == ShellStates.EXTERMINATE) {
+            if (!player.getUUID().equals(this.playerUuid)) {
+                return;
+            }
             this.shellState = ShellStates.EXTERMINATING;
             this.setChanged();
         }

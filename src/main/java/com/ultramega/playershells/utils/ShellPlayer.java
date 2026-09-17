@@ -6,4 +6,8 @@ public interface ShellPlayer {
     void playershells$applyData(CompoundTag tag, PositionReference posReference);
 
     CompoundTag playershells$getData();
+
+    boolean playershells$isInfLifeShell();
+
+    void playershells$setInfLifeShell(boolean isInf);
 }

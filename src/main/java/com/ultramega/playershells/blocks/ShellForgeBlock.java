@@ -284,8 +284,8 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
             return null;
         }
         return !level.isClientSide()
-            ? createTickerHelper(blockEntityType, ModBlockEntityTypes.SHELL_FORGE.get(), ShellForgeBlockEntity::serverTick)
-            : createTickerHelper(blockEntityType, ModBlockEntityTypes.SHELL_FORGE.get(), ShellForgeBlockEntity::clientTick);
+                ? createTickerHelper(blockEntityType, ModBlockEntityTypes.SHELL_FORGE.get(), ShellForgeBlockEntity::serverTick)
+                : createTickerHelper(blockEntityType, ModBlockEntityTypes.SHELL_FORGE.get(), ShellForgeBlockEntity::clientTick);
     }
 
     public static void setValue(final BlockState state,
@@ -314,5 +314,6 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
         return state.getValue(OPEN);
     }
 
-    public record BoolProperty(BooleanProperty property, boolean value) { }
+    public record BoolProperty(BooleanProperty property, boolean value) {
+    }
 }
