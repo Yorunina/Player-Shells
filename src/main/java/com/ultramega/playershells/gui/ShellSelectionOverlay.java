@@ -145,7 +145,9 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
 
     @Override
     public Component getTitle(final ShellBundle.ShellEntry entry) {
-        return Component.literal(entry.title());
+        return entry.option()
+            .map(option -> Component.translatable(option.titleKey()))
+            .orElseGet(() -> Component.literal(entry.title()));
     }
 
     @Override
@@ -274,7 +276,7 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
         }
 
         for (final ShellSelectionOption option : ShellSelectionHooks.getOptions(player)) {
-            shellEntries.add(new ShellEntry(option.title(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(option)));
+            shellEntries.add(new ShellEntry(option.titleKey(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(option)));
         }
 
         if (shellEntries.isEmpty()) {

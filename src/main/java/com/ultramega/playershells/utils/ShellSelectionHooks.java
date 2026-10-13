@@ -13,7 +13,7 @@ public final class ShellSelectionHooks {
     private static final List<RegisteredOption> OPTIONS = new CopyOnWriteArrayList<>();
 
     private record RegisteredOption(ResourceLocation id,
-                                    String title,
+                                    String titleKey,
                                     Predicate<Player> visible,
                                     BiPredicate<ServerPlayer, PositionReference> handler) {
     }
@@ -31,7 +31,7 @@ public final class ShellSelectionHooks {
     public static List<ShellSelectionOption> getOptions(final Player player) {
         return OPTIONS.stream()
             .filter(option -> option.visible().test(player))
-            .map(option -> new ShellSelectionOption(option.id(), option.title()))
+            .map(option -> new ShellSelectionOption(option.id(), option.titleKey()))
             .toList();
     }
 
