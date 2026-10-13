@@ -5,6 +5,7 @@ import com.ultramega.playershells.network.ModNetworking;
 import com.ultramega.playershells.packet.s2c.SyncShellDataPacket;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -18,6 +19,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -30,15 +32,25 @@ public class ShellSavedData extends SavedData {
     private static final String ENTRIES_TAG = "entries";
     private static final String PLAYER_UUID_TAG = "player_uuid";
     private static final String SHELL_STATE_TAG = "shell_state";
+    private static final String TRUE_BODY_BACKUPS_TAG = "true_body_backups";
+    private static final String PLAYER_DATA_TAG = "player_data";
+    private static final String INF_LIFE_SHELL_TAG = "infLifeShell";
 
     private final Multimap<UUID, ShellState> entries;
+    /**
+     * Last infLifeShell=true body per player. Independent from {@link #entries};
+     * breaking a forge must not delete this, and the radial menu never lists it.
+     */
+    private final Map<UUID, CompoundTag> trueBodyBackups;
 
     public ShellSavedData() {
         this.entries = ArrayListMultimap.create();
+        this.trueBodyBackups = new HashMap<>();
     }
 
     public ShellSavedData(final CompoundTag tag) {
         this.entries = ArrayListMultimap.create();
+        this.trueBodyBackups = new HashMap<>();
         if (tag.contains(ENTRIES_TAG, CompoundTag.TAG_LIST)) {
             final ListTag list = tag.getList(ENTRIES_TAG, CompoundTag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {
@@ -49,6 +61,16 @@ public class ShellSavedData extends SavedData {
                 final UUID playerUuid = entryTag.getUUID(PLAYER_UUID_TAG);
                 final ShellState shellState = ShellState.fromNbt(entryTag.getCompound(SHELL_STATE_TAG));
                 this.entries.put(playerUuid, shellState);
+            }
+        }
+        if (tag.contains(TRUE_BODY_BACKUPS_TAG, CompoundTag.TAG_LIST)) {
+            final ListTag list = tag.getList(TRUE_BODY_BACKUPS_TAG, CompoundTag.TAG_COMPOUND);
+            for (int i = 0; i < list.size(); i++) {
+                final CompoundTag entryTag = list.getCompound(i);
+                if (!entryTag.hasUUID(PLAYER_UUID_TAG) || !entryTag.contains(PLAYER_DATA_TAG, CompoundTag.TAG_COMPOUND)) {
+                    continue;
+                }
+                this.trueBodyBackups.put(entryTag.getUUID(PLAYER_UUID_TAG), entryTag.getCompound(PLAYER_DATA_TAG).copy());
             }
         }
     }
@@ -114,6 +136,44 @@ public class ShellSavedData extends SavedData {
         return nearest != null ? nearest : fallback;
     }
 
+    public void putTrueBodyBackup(final UUID playerUuid, final CompoundTag playerData) {
+        this.trueBodyBackups.put(playerUuid, playerData.copy());
+        super.setDirty();
+    }
+
+    @Nullable
+    public CompoundTag getTrueBodyBackup(final UUID playerUuid) {
+        final CompoundTag tag = this.trueBodyBackups.get(playerUuid);
+        return tag == null ? null : tag.copy();
+    }
+
+    public void removeTrueBodyBackup(final UUID playerUuid) {
+        if (this.trueBodyBackups.remove(playerUuid) != null) {
+            super.setDirty();
+        }
+    }
+
+    public boolean isLiveShell(final MinecraftServer server, final ShellState shellState) {
+        if (shellState == null) {
+            return false;
+        }
+        final ServerLevel targetLevel = findTargetLevel(server, shellState.shellForgePos());
+        if (targetLevel == null) {
+            return false;
+        }
+        final BlockPos pos = shellState.shellForgePos().pos();
+        targetLevel.getChunkAt(pos);
+        if (!(targetLevel.getBlockEntity(pos) instanceof ShellForgeBlockEntity shellForge)) {
+            return false;
+        }
+        return shellForge.getShellUuid().equals(shellState.shellUUID())
+            && shellForge.getShellState() == ShellForgeBlockEntity.ShellStates.EXTERMINATE;
+    }
+
+    public static boolean isTrueBody(final CompoundTag tag) {
+        return !tag.contains(INF_LIFE_SHELL_TAG) || tag.getBoolean(INF_LIFE_SHELL_TAG);
+    }
+
     @Override
     public CompoundTag save(final CompoundTag tag) {
         final ListTag list = new ListTag();
@@ -128,6 +188,17 @@ public class ShellSavedData extends SavedData {
             list.add(entryTag);
         }
         tag.put(ENTRIES_TAG, list);
+        final ListTag backupList = new ListTag();
+        for (final Entry<UUID, CompoundTag> entry : this.trueBodyBackups.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null) {
+                continue;
+            }
+            final CompoundTag entryTag = new CompoundTag();
+            entryTag.putUUID(PLAYER_UUID_TAG, entry.getKey());
+            entryTag.put(PLAYER_DATA_TAG, entry.getValue().copy());
+            backupList.add(entryTag);
+        }
+        tag.put(TRUE_BODY_BACKUPS_TAG, backupList);
         return tag;
     }
 

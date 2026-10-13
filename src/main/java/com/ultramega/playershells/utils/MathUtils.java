@@ -109,6 +109,15 @@ public final class MathUtils {
             .orElse(null);
     }
 
+    @Nullable
+    public static PositionReference overworldSpawn(final MinecraftServer server) {
+        final ServerLevel overworld = server.getLevel(Level.OVERWORLD);
+        if (overworld == null) {
+            return null;
+        }
+        return new PositionReference(overworld.getSharedSpawnPos(), Direction.NORTH, Level.OVERWORLD.location());
+    }
+
     public static boolean hasPlayerInside(final BlockPos pos, final Level level) {
         final double x = pos.getX() + 0.5;
         final double y = pos.getY() + 0.5;

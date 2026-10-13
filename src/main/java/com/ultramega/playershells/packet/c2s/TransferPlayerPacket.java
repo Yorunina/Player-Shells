@@ -2,7 +2,9 @@ package com.ultramega.playershells.packet.c2s;
 
 import com.ultramega.playershells.blockentities.ShellForgeBlockEntity;
 import com.ultramega.playershells.blockentities.ShellForgeBlockEntity.ShellStates;
+import com.ultramega.playershells.storage.ShellSavedData;
 import com.ultramega.playershells.utils.PositionReference;
+import com.ultramega.playershells.utils.ShellPlayer;
 
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
@@ -49,6 +51,13 @@ public record TransferPlayerPacket(PositionReference oldShellForgePos, PositionR
         // Prevent vehicle/passenger desync during teleport/body transfer.
         player.stopRiding();
         player.ejectPassengers();
+
+        if (player instanceof ShellPlayer shellPlayer && shellPlayer.playershells$isInfLifeShell()) {
+            final ServerLevel overworld = server.getLevel(Level.OVERWORLD);
+            if (overworld != null) {
+                ShellSavedData.getShellData(overworld).putTrueBodyBackup(player.getUUID(), shellPlayer.playershells$getData());
+            }
+        }
 
         final ServerLevel oldTargetLevel = findTargetLevel(server, oldShellForgePos);
         final ServerLevel newTargetLevel = findTargetLevel(server, newShellForgePos);

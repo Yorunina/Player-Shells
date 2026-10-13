@@ -6,18 +6,18 @@ import com.ultramega.playershells.blocks.AbstractMultiblockBlock;
 import com.ultramega.playershells.blocks.ShellForgeBlock;
 import com.ultramega.playershells.registry.ModBlocks;
 
-import java.util.Locale;
 import java.util.UUID;
 import javax.annotation.Nullable;
 
+import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraftforge.common.util.FakePlayerFactory;
 
 import static com.ultramega.playershells.utils.MathUtils.EMPTY_UUID;
 
@@ -26,6 +26,11 @@ import static com.ultramega.playershells.utils.MathUtils.EMPTY_UUID;
  */
 public final class PlayerShellsAPI {
     private PlayerShellsAPI() {
+    }
+
+    public static CompoundTag createFreshPlayerData(final ServerLevel level) {
+        return FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "PlayerShells"))
+            .saveWithoutId(new CompoundTag());
     }
 
     @Nullable
@@ -62,7 +67,8 @@ public final class PlayerShellsAPI {
         }
 
         final BlockPos upperPos = lowerPos.above();
-        if (!canPlaceForge(level, lowerPos, upperPos, facing)) {
+        if (level.getBlockEntity(lowerPos) instanceof ShellForgeBlockEntity shellForge
+            && shellForge.getShellState() != ShellStates.CREATE) {
             return false;
         }
 
@@ -70,6 +76,9 @@ public final class PlayerShellsAPI {
                 .setValue(AbstractMultiblockBlock.FACING, facing)
                 .setValue(AbstractMultiblockBlock.HALF, DoubleBlockHalf.LOWER)
                 .setValue(ShellForgeBlock.OPEN, false);
+        if (!lowerState.canSurvive(level, lowerPos)) {
+            return false;
+        }
         final BlockState upperState = lowerState.setValue(AbstractMultiblockBlock.HALF, DoubleBlockHalf.UPPER);
 
         // Place the lower half without neighbor updates first, otherwise updateShape turns it into air.
@@ -81,21 +90,6 @@ public final class PlayerShellsAPI {
             return false;
         }
         return level.getBlockEntity(lowerPos) instanceof ShellForgeBlockEntity;
-    }
-
-    private static boolean canPlaceForge(final ServerLevel level,
-                                         final BlockPos lowerPos,
-                                         final BlockPos upperPos,
-                                         final Direction facing) {
-        if (!level.getBlockState(lowerPos).canBeReplaced() || !level.getBlockState(upperPos).canBeReplaced()) {
-            return false;
-        }
-
-        final BlockState lowerState = ModBlocks.SHELL_FORGE.get().defaultBlockState()
-                .setValue(AbstractMultiblockBlock.FACING, facing)
-                .setValue(AbstractMultiblockBlock.HALF, DoubleBlockHalf.LOWER)
-                .setValue(ShellForgeBlock.OPEN, false);
-        return lowerState.canSurvive(level, lowerPos);
     }
 
     private static boolean isCompleteForge(final ServerLevel level, final BlockPos lowerPos) {
