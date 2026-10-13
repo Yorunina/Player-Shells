@@ -10,4 +10,8 @@ public interface ShellPlayer {
     boolean playershells$isInfLifeShell();
 
     void playershells$setInfLifeShell(boolean isInf);
+
+    void playershells$setPlayerType(String playerType);
+
+    String playershells$getPlayerType();
 }

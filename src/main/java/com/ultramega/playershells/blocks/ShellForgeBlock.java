@@ -130,6 +130,10 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
             return false;
         }
 
+        if (shellForge.isGateway()) {
+            return true;
+        }
+
         final boolean hasShellInside = shellForge.getShellState() != ShellStates.CREATE;
         if (!level.isClientSide()) {
             // Open menu if there's a shell or SHIFT is held; otherwise start going in
@@ -181,6 +185,9 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
         if (!(entity instanceof Player player) || !isBottomHalf(state) || !(level.getBlockEntity(pos) instanceof ShellForgeBlockEntity shellForge)) {
             return;
         }
+        if (shellForge.isGateway()) {
+            return;
+        }
 
         if (level.isClientSide()) {
             if (shellForge.getPlayerState() == PlayerStates.NONE) {
@@ -200,7 +207,7 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
         final Direction thisFacing = level.getBlockState(thisShellForgePos).getValue(FACING);
         final PositionReference thisShellForgePosReference = new PositionReference(thisShellForgePos, thisFacing, level.dimension().location());
 
-        ShellSelectionOverlay.INSTANCE.open(player, (shellEntry) -> {
+        ShellSelectionOverlay.INSTANCE.open(player, thisShellForgePosReference, (shellEntry) -> {
             // TODO: slowly build up green water from below and add mask before playing the animation
             if (shellEntry.shellForgePos().isEmpty()) {
                 return;
@@ -214,6 +221,8 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
             CameraHandler.setMovingAnimation(thisShellForgePos.above(), thisFacing, newShellForgePos.above(), newShellForgeFacing, () -> {
                 ModNetworking.sendToServer(new TransferPlayerPacket(thisShellForgePosReference, shellEntry.shellForgePos().get()));
             });
+        }, (option) -> {
+            ModNetworking.sendToServer(new com.ultramega.playershells.packet.c2s.ShellSelectionOptionPacket(thisShellForgePosReference, option.id()));
         }, () -> {
             this.blockShellSelection = true;
             ModNetworking.sendToServer(new LeaveShellForgePacket(thisShellForgePos));

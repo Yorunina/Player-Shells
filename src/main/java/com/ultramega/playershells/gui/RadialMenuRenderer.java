@@ -151,8 +151,6 @@ public abstract class RadialMenuRenderer<T> {
                 if (shellCreationProgress != 100) {
                     textToDraw.add(new PositionedText(x, y - 12, Component.literal(shellCreationProgress + "%")));
                 }
-                textToDraw.add(new PositionedText(x, y + 12, this.getTitle(key)));
-
                 poseStack.pushPose();
                 poseStack.translate(x, y + 12, 100F);
                 poseStack.scale(scale, scale, scale);
@@ -184,6 +182,7 @@ public abstract class RadialMenuRenderer<T> {
                 Lighting.setupFor3DItems();
                 poseStack.popPose();
             }
+            textToDraw.add(new PositionedText(x, y + 12, this.getTitle(key)));
         }
 
         final Font font = mc.font;

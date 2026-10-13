@@ -77,6 +77,7 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
     private ShellStates shellState = ShellStates.CREATE;
     private int shellPercentage;
     private int shellPercentageCooldownTick;
+    private boolean gateway;
 
     private float animProgress;
     private float animPrevProgress;
@@ -328,6 +329,7 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         if (tag.contains("shellPercentageCooldownTick")) {
             this.shellPercentageCooldownTick = tag.getInt("shellPercentageCooldownTick");
         }
+        this.gateway = tag.getBoolean("gateway");
     }
 
     @Override
@@ -341,6 +343,7 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         tag.putInt("shellState", this.shellState.ordinal());
         tag.putInt("shellPercentage", this.shellPercentage);
         tag.putInt("shellPercentageCooldownTick", this.shellPercentageCooldownTick);
+        tag.putBoolean("gateway", this.gateway);
     }
 
     @Override
@@ -415,6 +418,15 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
 
     public int getShellPercentage() {
         return this.shellPercentage;
+    }
+
+    public boolean isGateway() {
+        return this.gateway;
+    }
+
+    public void setGateway(final boolean gateway) {
+        this.gateway = gateway;
+        this.setChanged();
     }
 
     public float getAnimPrevProgress() {

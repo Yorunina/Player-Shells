@@ -5,6 +5,7 @@ import com.ultramega.playershells.packet.c2s.LeaveShellForgePacket;
 import com.ultramega.playershells.packet.c2s.ShellButtonPressedPacket;
 import com.ultramega.playershells.packet.c2s.TransferPlayerPacket;
 import com.ultramega.playershells.packet.c2s.ValidateShellForgePacket;
+import com.ultramega.playershells.packet.c2s.ShellSelectionOptionPacket;
 import com.ultramega.playershells.packet.s2c.AfterDeathPacket;
 import com.ultramega.playershells.packet.s2c.FinishedSyncPacket;
 import com.ultramega.playershells.packet.s2c.SyncShellDataPacket;
@@ -40,6 +41,7 @@ public final class ModNetworking {
         CHANNEL.registerMessage(id++, TransferPlayerPacket.class, TransferPlayerPacket::encode, TransferPlayerPacket::decode, TransferPlayerPacket::handle);
         CHANNEL.registerMessage(id++, LeaveShellForgePacket.class, LeaveShellForgePacket::encode, LeaveShellForgePacket::decode, LeaveShellForgePacket::handle);
         CHANNEL.registerMessage(id++, ValidateShellForgePacket.class, ValidateShellForgePacket::encode, ValidateShellForgePacket::decode, ValidateShellForgePacket::handle);
+        CHANNEL.registerMessage(id++, ShellSelectionOptionPacket.class, ShellSelectionOptionPacket::encode, ShellSelectionOptionPacket::decode, ShellSelectionOptionPacket::handle);
 
         CHANNEL.registerMessage(id++, SyncShellDataPacket.class, SyncShellDataPacket::encode, SyncShellDataPacket::decode, SyncShellDataPacket::handle);
         CHANNEL.registerMessage(id++, FinishedSyncPacket.class, FinishedSyncPacket::encode, FinishedSyncPacket::decode, FinishedSyncPacket::handle);

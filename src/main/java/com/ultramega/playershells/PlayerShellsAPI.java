@@ -15,6 +15,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraftforge.common.util.FakePlayerFactory;
@@ -47,7 +48,7 @@ public final class PlayerShellsAPI {
         if (!(level.getBlockEntity(lowerPos) instanceof ShellForgeBlockEntity shellForge)) {
             return null;
         }
-        if (shellForge.getShellState() != ShellStates.CREATE) {
+        if (shellForge.isGateway() || shellForge.getShellState() != ShellStates.CREATE) {
             return null;
         }
 
@@ -59,6 +60,14 @@ public final class PlayerShellsAPI {
 
         final UUID shellUuid = shellForge.getShellUuid();
         return EMPTY_UUID.equals(shellUuid) ? null : shellUuid;
+    }
+
+    public static boolean markGateway(final LevelAccessor level, final BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof ShellForgeBlockEntity shellForge) {
+            shellForge.setGateway(true);
+            return true;
+        }
+        return false;
     }
 
     private static boolean ensureForge(final ServerLevel level, final BlockPos lowerPos, final Direction facing) {

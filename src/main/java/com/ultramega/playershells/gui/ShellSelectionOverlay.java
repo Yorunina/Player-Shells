@@ -7,6 +7,9 @@ import com.ultramega.playershells.utils.ShellBundle;
 import com.ultramega.playershells.utils.ShellBundle.InventoryEntry;
 import com.ultramega.playershells.utils.ShellBundle.ShellEntry;
 import com.ultramega.playershells.utils.ShellBundle.StatEntry;
+import com.ultramega.playershells.utils.ShellSelectionHooks;
+import com.ultramega.playershells.utils.ShellSelectionOption;
+import com.ultramega.playershells.utils.PositionReference;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,6 +55,8 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
 
     @Nullable
     private Consumer<ShellEntry> onSelectShell;
+    @Nullable
+    private Consumer<ShellSelectionOption> onSelectOption;
     @Nullable
     private Runnable onClose;
     @Nullable
@@ -208,8 +213,15 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
 
+            final ShellEntry shellEntry = this.getEntries().get(selectionIndex);
             if (this.onSelectShell != null) {
-                final ShellEntry shellEntry = this.getEntries().get(selectionIndex);
+                if (shellEntry.option().isPresent()) {
+                    if (this.onSelectOption != null) {
+                        this.onSelectOption.accept(shellEntry.option().get());
+                    }
+                    this.close(true);
+                    return;
+                }
                 if (this.getPlayerShellCreationProgress(shellEntry) != 100) {
                     return;
                 }
@@ -226,7 +238,11 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
         graphics.renderItemDecorations(Minecraft.getInstance().font, stack, x, y);
     }
 
-    public void open(final Player player, final Consumer<ShellEntry> onSelectShell, final Runnable onClose) {
+    public void open(final Player player,
+                     final PositionReference source,
+                     final Consumer<ShellEntry> onSelectShell,
+                     final Consumer<ShellSelectionOption> onSelectOption,
+                     final Runnable onClose) {
         final List<ShellEntry> shellEntries = new ArrayList<>();
         //TODO: rebuild entries if shell creation progress == 0 (can happen if someone exterminates the shell)
         for (final ShellState shellState : ClientShellData.INSTANCE.getAll(player.getUUID())) {
@@ -251,16 +267,22 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
                 foodData.getFoodLevel(),
                 activeEffects);
 
-            shellEntries.add(new ShellEntry(player.getName().getString(), Optional.of(shellState.shellForgePos()),
-                Optional.of(inventoryEntry), Optional.of(statEntry), Optional.of(shellState.shellUUID())));
+            shellEntries.add(new ShellEntry(player.getName().getString() + " · " + shellState.shellForgePos().dimension(),
+                Optional.of(shellState.shellForgePos()),
+                Optional.of(inventoryEntry), Optional.of(statEntry), Optional.of(shellState.shellUUID()), Optional.empty()));
+        }
+
+        for (final ShellSelectionOption option : ShellSelectionHooks.getOptions(player, source)) {
+            shellEntries.add(new ShellEntry(option.title(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(option)));
         }
 
         if (shellEntries.isEmpty()) {
-            shellEntries.add(new ShellEntry("", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+            shellEntries.add(new ShellEntry("", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
         }
         this.displayedShell = new ShellBundle(player.getUUID(), shellEntries);
 
         this.onSelectShell = onSelectShell;
+        this.onSelectOption = onSelectOption;
         this.onClose = onClose;
     }
 

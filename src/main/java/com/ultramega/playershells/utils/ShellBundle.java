@@ -27,7 +27,8 @@ public class ShellBundle {
                              Optional<PositionReference> shellForgePos,
                              Optional<InventoryEntry> inventory,
                              Optional<StatEntry> stats,
-                             Optional<UUID> shellUuid) {
+                             Optional<UUID> shellUuid,
+                             Optional<ShellSelectionOption> option) {
     }
 
     public record InventoryEntry(NonNullList<ItemStack> items, NonNullList<ItemStack> armor, NonNullList<ItemStack> offhand) {
