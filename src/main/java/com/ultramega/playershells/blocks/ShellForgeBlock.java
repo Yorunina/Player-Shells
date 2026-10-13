@@ -6,6 +6,7 @@ import com.ultramega.playershells.blockentities.ShellForgeBlockEntity.ShellState
 import com.ultramega.playershells.gui.ShellSelectionOverlay;
 import com.ultramega.playershells.network.ModNetworking;
 import com.ultramega.playershells.packet.c2s.LeaveShellForgePacket;
+import com.ultramega.playershells.packet.c2s.ShellSelectionOptionPacket;
 import com.ultramega.playershells.packet.c2s.TransferPlayerPacket;
 import com.ultramega.playershells.packet.c2s.ValidateShellForgePacket;
 import com.ultramega.playershells.registry.ModBlockEntityTypes;
@@ -222,7 +223,7 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
                 ModNetworking.sendToServer(new TransferPlayerPacket(thisShellForgePosReference, shellEntry.shellForgePos().get()));
             });
         }, (option) -> {
-            ModNetworking.sendToServer(new com.ultramega.playershells.packet.c2s.ShellSelectionOptionPacket(thisShellForgePosReference, option.id()));
+            ModNetworking.sendToServer(new ShellSelectionOptionPacket(thisShellForgePosReference, option.id()));
         }, () -> {
             this.blockShellSelection = true;
             ModNetworking.sendToServer(new LeaveShellForgePacket(thisShellForgePos));

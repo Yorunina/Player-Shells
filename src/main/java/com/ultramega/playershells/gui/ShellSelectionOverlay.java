@@ -201,6 +201,7 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
 
         if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
             this.cancel();
+            return;
         }
 
         final MousePos diffFromCenter = getDiffFromCenter(mouseX, mouseY);
