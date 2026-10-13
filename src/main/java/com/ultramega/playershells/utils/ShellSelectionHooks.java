@@ -28,7 +28,7 @@ public final class ShellSelectionHooks {
         OPTIONS.add(new RegisteredOption(id, title, visible, handler));
     }
 
-    public static List<ShellSelectionOption> getOptions(final Player player, final PositionReference source) {
+    public static List<ShellSelectionOption> getOptions(final Player player) {
         return OPTIONS.stream()
             .filter(option -> option.visible().test(player))
             .map(option -> new ShellSelectionOption(option.id(), option.title()))

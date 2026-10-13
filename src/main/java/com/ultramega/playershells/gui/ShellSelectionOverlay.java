@@ -273,7 +273,7 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
                 Optional.of(inventoryEntry), Optional.of(statEntry), Optional.of(shellState.shellUUID()), Optional.empty()));
         }
 
-        for (final ShellSelectionOption option : ShellSelectionHooks.getOptions(player, source)) {
+        for (final ShellSelectionOption option : ShellSelectionHooks.getOptions(player)) {
             shellEntries.add(new ShellEntry(option.title(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(option)));
         }
 
