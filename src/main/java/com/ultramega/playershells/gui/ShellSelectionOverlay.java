@@ -10,6 +10,7 @@ import com.ultramega.playershells.utils.ShellBundle.StatEntry;
 import com.ultramega.playershells.utils.ShellSelectionHooks;
 import com.ultramega.playershells.utils.ShellSelectionOption;
 import com.ultramega.playershells.utils.PositionReference;
+import com.ultramega.playershells.utils.CameraHandler;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,6 +33,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeMap;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -60,7 +62,11 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
     @Nullable
     private Runnable onClose;
     @Nullable
+    private Runnable onSelection;
+    @Nullable
     private ShellBundle displayedShell;
+    @Nullable
+    private PositionReference source;
 
     @Override
     public void render(final ForgeGui gui, final GuiGraphics graphics, final float partialTick, final int screenWidth, final int screenHeight) {
@@ -168,7 +174,7 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
             return null;
         }
 
-        final UUID playerUuid = mc.player.getUUID();
+        final UUID playerUuid = ((Entity) mc.player).getUUID();
         final UUID shellUuid = entry.shellUuid().get();
         if (playerUuid.equals(EMPTY_UUID) || shellUuid.equals(EMPTY_UUID)) {
             return null;
@@ -183,7 +189,7 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
         if (player == null || entry.shellUuid().isEmpty()) {
             return 0;
         }
-        final ShellState shellState = ClientShellData.INSTANCE.get(player.getUUID(), entry.shellUuid().get());
+        final ShellState shellState = ClientShellData.INSTANCE.get(((Entity) player).getUUID(), entry.shellUuid().get());
         if (shellState == null) {
             return 0;
         }
@@ -220,7 +226,19 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
             if (this.onSelectShell != null) {
                 if (shellEntry.option().isPresent()) {
                     if (this.onSelectOption != null) {
-                        this.onSelectOption.accept(shellEntry.option().get());
+                        final ShellSelectionOption option = shellEntry.option().get();
+                        final Consumer<ShellSelectionOption> optionHandler = this.onSelectOption;
+                        final PositionReference destination = ShellSelectionHooks.getDestination(Minecraft.getInstance().player, option.id());
+                        if (this.source != null && destination != null) {
+                            final PositionReference source = this.source;
+                            CameraHandler.setMovingAnimation(source.pos().above(), source.facing(), destination.pos().above(), destination.facing(),
+                                () -> optionHandler.accept(option));
+                        } else {
+                            optionHandler.accept(option);
+                        }
+                    }
+                    if (this.onSelection != null) {
+                        this.onSelection.run();
                     }
                     this.close(true);
                     return;
@@ -229,6 +247,10 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
                     return;
                 }
                 this.onSelectShell.accept(shellEntry);
+            }
+
+            if (this.onSelection != null) {
+                this.onSelection.run();
             }
 
             this.close(true);
@@ -245,10 +267,12 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
                      final PositionReference source,
                      final Consumer<ShellEntry> onSelectShell,
                      final Consumer<ShellSelectionOption> onSelectOption,
+                     final Runnable onSelection,
                      final Runnable onClose) {
+        this.source = source;
         final List<ShellEntry> shellEntries = new ArrayList<>();
         //TODO: rebuild entries if shell creation progress == 0 (can happen if someone exterminates the shell)
-        for (final ShellState shellState : ClientShellData.INSTANCE.getAll(player.getUUID())) {
+        for (final ShellState shellState : ClientShellData.INSTANCE.getAll(((Entity) player).getUUID())) {
             final Inventory inventory = new Inventory(player);
             inventory.load(shellState.playerData().getList("Inventory", ListTag.TAG_COMPOUND));
             final InventoryEntry inventoryEntry = new InventoryEntry(inventory.items, inventory.armor, inventory.offhand);
@@ -270,7 +294,7 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
                 foodData.getFoodLevel(),
                 activeEffects);
 
-            shellEntries.add(new ShellEntry(player.getName().getString() + " · " + shellState.shellForgePos().dimension(),
+            shellEntries.add(new ShellEntry(((Entity) player).getName().getString() + " · " + shellState.shellForgePos().dimension(),
                 Optional.of(shellState.shellForgePos()),
                 Optional.of(inventoryEntry), Optional.of(statEntry), Optional.of(shellState.shellUUID()), Optional.empty()));
         }
@@ -282,10 +306,11 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
         if (shellEntries.isEmpty()) {
             shellEntries.add(new ShellEntry("", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
         }
-        this.displayedShell = new ShellBundle(player.getUUID(), shellEntries);
+        this.displayedShell = new ShellBundle(((Entity) player).getUUID(), shellEntries);
 
         this.onSelectShell = onSelectShell;
         this.onSelectOption = onSelectOption;
+        this.onSelection = onSelection;
         this.onClose = onClose;
     }
 
@@ -306,6 +331,8 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
             Minecraft.getInstance().mouseHandler.grabMouse();
         }
         this.displayedShell = null;
+        this.source = null;
+        this.onSelection = null;
         this.clearState();
     }
 }

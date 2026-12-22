@@ -5,6 +5,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import javax.annotation.Nullable;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -15,7 +16,8 @@ public final class ShellSelectionHooks {
     private record RegisteredOption(ResourceLocation id,
                                     String titleKey,
                                     Predicate<Player> visible,
-                                    BiPredicate<ServerPlayer, PositionReference> handler) {
+                                    BiPredicate<ServerPlayer, PositionReference> handler,
+                                    @Nullable PositionReference destination) {
     }
 
     private ShellSelectionHooks() {
@@ -25,7 +27,15 @@ public final class ShellSelectionHooks {
                                       final String title,
                                       final Predicate<Player> visible,
                                       final BiPredicate<ServerPlayer, PositionReference> handler) {
-        OPTIONS.add(new RegisteredOption(id, title, visible, handler));
+        registerOption(id, title, visible, handler, null);
+    }
+
+    public static void registerOption(final ResourceLocation id,
+                                      final String title,
+                                      final Predicate<Player> visible,
+                                      final BiPredicate<ServerPlayer, PositionReference> handler,
+                                      @Nullable final PositionReference destination) {
+        OPTIONS.add(new RegisteredOption(id, title, visible, handler, destination));
     }
 
     public static List<ShellSelectionOption> getOptions(final Player player) {
@@ -33,6 +43,16 @@ public final class ShellSelectionHooks {
             .filter(option -> option.visible().test(player))
             .map(option -> new ShellSelectionOption(option.id(), option.titleKey()))
             .toList();
+    }
+
+    @Nullable
+    public static PositionReference getDestination(final Player player, final ResourceLocation id) {
+        return OPTIONS.stream()
+            .filter(option -> option.id().equals(id) && option.visible().test(player))
+            .map(RegisteredOption::destination)
+            .filter(destination -> destination != null)
+            .findFirst()
+            .orElse(null);
     }
 
     public static boolean handle(final ServerPlayer player,

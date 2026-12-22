@@ -226,6 +226,8 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
             ModNetworking.sendToServer(new ShellSelectionOptionPacket(thisShellForgePosReference, option.id()));
         }, () -> {
             this.blockShellSelection = true;
+        }, () -> {
+            this.blockShellSelection = true;
             ModNetworking.sendToServer(new LeaveShellForgePacket(thisShellForgePos));
         });
     }
