@@ -1,5 +1,6 @@
 package com.ultramega.playershells.packet.c2s;
 
+import com.ultramega.playershells.Hunt;
 import com.ultramega.playershells.blockentities.ShellForgeBlockEntity;
 import com.ultramega.playershells.blockentities.ShellForgeBlockEntity.ShellStates;
 import com.ultramega.playershells.storage.ShellSavedData;
@@ -48,16 +49,8 @@ public record TransferPlayerPacket(PositionReference oldShellForgePos, PositionR
                                 final Player player,
                                 @Nullable final PositionReference oldShellForgePos,
                                 final PositionReference newShellForgePos) {
-        // Prevent vehicle/passenger desync during teleport/body transfer.
-        player.stopRiding();
-        player.ejectPassengers();
-
-        if (player instanceof ShellPlayer shellPlayer && shellPlayer.playershells$isInfLifeShell()) {
-            final ServerLevel overworld = server.getLevel(Level.OVERWORLD);
-            if (overworld != null) {
-                ShellSavedData.getShellData(overworld).putTrueBodyBackup(player.getUUID(), shellPlayer.playershells$getData());
-            }
-        }
+        if (Hunt.restricted(oldShellForgePos) || Hunt.restricted(newShellForgePos)
+            || player instanceof ShellPlayer shell && Hunt.TYPE.equals(shell.playershells$getPlayerType())) return;
 
         final ServerLevel oldTargetLevel = findTargetLevel(server, oldShellForgePos);
         final ServerLevel newTargetLevel = findTargetLevel(server, newShellForgePos);
@@ -69,12 +62,26 @@ public record TransferPlayerPacket(PositionReference oldShellForgePos, PositionR
             newTargetLevel.getChunkAt(newShellForgePos.pos());
         }
 
-        if (oldShellForgePos != null && oldTargetLevel != null && oldTargetLevel.getBlockEntity(oldShellForgePos.pos()) instanceof ShellForgeBlockEntity shellForge) {
-            shellForge.transferPlayerFrom(player);
+        if (newTargetLevel == null || !(newTargetLevel.getBlockEntity(newShellForgePos.pos()) instanceof ShellForgeBlockEntity destination)
+            || destination.getShellState() != ShellStates.EXTERMINATE || !player.getUUID().equals(destination.getPlayerUuid())
+            || ShellSavedData.getShellData(newTargetLevel).isHuntHome(player.getUUID(), destination.getShellUuid())) return;
+        // Prevent vehicle/passenger desync during teleport/body transfer.
+        player.stopRiding();
+        player.ejectPassengers();
+
+        if (player instanceof ShellPlayer shellPlayer && shellPlayer.playershells$isInfLifeShell()) {
+            final ServerLevel overworld = server.getLevel(Level.OVERWORLD);
+            if (overworld != null) {
+                ShellSavedData.getShellData(overworld).putTrueBodyBackup(player.getUUID(), shellPlayer.playershells$getData());
+            }
         }
-        if (newTargetLevel != null && newTargetLevel.getBlockEntity(newShellForgePos.pos()) instanceof ShellForgeBlockEntity shellForge
-            && shellForge.getShellState() == ShellStates.EXTERMINATE) {
-            shellForge.transferPlayerTo(player);
+
+        if (oldShellForgePos != null) {
+            if (oldTargetLevel != player.level() || player.blockPosition().distSqr(oldShellForgePos.pos()) > 64
+                || !(oldTargetLevel.getBlockEntity(oldShellForgePos.pos()) instanceof ShellForgeBlockEntity source)
+                || source.isGateway() || source.getShellState() != ShellStates.CREATE) return;
+            source.transferPlayerFrom(player);
         }
+        destination.transferPlayerTo(player);
     }
 }

@@ -296,7 +296,8 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         if (this.shellState == ShellStates.CREATE) {
             this.createShell();
         } else if (this.shellState == ShellStates.EXTERMINATE) {
-            if (!player.getUUID().equals(this.playerUuid)) {
+            if (!player.getUUID().equals(this.playerUuid)
+                || this.level instanceof ServerLevel server && ShellSavedData.getShellData(server).isHuntHome(this.playerUuid, this.shellUuid)) {
                 return;
             }
             this.shellState = ShellStates.EXTERMINATING;

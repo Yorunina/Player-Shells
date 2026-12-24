@@ -1,5 +1,6 @@
 package com.ultramega.playershells.mixin;
 
+import com.ultramega.playershells.Hunt;
 import com.ultramega.playershells.Config;
 import com.ultramega.playershells.network.ModNetworking;
 import com.ultramega.playershells.packet.c2s.TransferPlayerPacket;
@@ -24,6 +25,7 @@ import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.Action;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -76,7 +78,9 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
     public String playerType = "default";
 
     @Unique
-    public boolean isShellTeleporting = false;
+    private ResourceKey<Level> playershells$travelFrom;
+    @Unique
+    private ResourceKey<Level> playershells$travelTarget;
 
     public MixinServerPlayer(final Level level, final BlockPos pos, final float rotY, final GameProfile gameProfile) {
         super(level, pos, rotY, gameProfile);
@@ -84,10 +88,15 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
 
     @Inject(method = "die", at = @At("HEAD"), cancellable = true)
     private void die(final DamageSource cause, final CallbackInfo ci) {
-        if (!Config.TRANSFER_INTO_SHELL_AFTER_DEATH.get()) {
+        if (this.infLifeShell) return;
+        final ServerPlayer player = (ServerPlayer) (Object) this;
+        if (Hunt.isHunter(player)) {
+            playershells$prepareDeathTransfer();
+            Hunt.die(player);
+            ci.cancel();
             return;
         }
-        if (this.infLifeShell) return;
+        if (!Config.TRANSFER_INTO_SHELL_AFTER_DEATH.get()) return;
         final ShellSavedData savedData = ShellSavedData.getShellData(this.serverLevel());
         final ShellState shellState = savedData.getNearestActive(this.getUUID(), this.level().dimension().location(), this.blockPosition());
         final boolean liveShell = savedData.isLiveShell(this.server, shellState);
@@ -99,43 +108,60 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
 
         // A shell or true-body backup was found so transfer into it
         this.playershells$sendDeathMessageInChat();
-        this.removeEntitiesOnShoulder();
-        this.stopRiding();
-        this.ejectPassengers();
-        if (this.level().getGameRules().getBoolean(GameRules.RULE_FORGIVE_DEAD_PLAYERS)) {
-            this.tellNeutralMobsThatIDied();
-        }
-
+        playershells$prepareDeathTransfer();
         if (!this.isSpectator()) {
             this.dropAllDeathLoot(cause);
         }
 
-        this.dead = false;
-        this.clearFire();
-        this.setTicksFrozen(0);
-        this.setSharedFlagOnFire(false);
-
-        final ServerPlayer serverPlayer = (ServerPlayer) (Object) this;
         if (liveShell) {
-            this.setHealth(0.01F);
             if (this.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) {
                 this.playershells$dropItemsAndExp(shellState.shellForgePos());
             }
-            TransferPlayerPacket.transfer(this.server, serverPlayer, null, shellState.shellForgePos());
-            ModNetworking.sendToPlayer(serverPlayer, new AfterDeathPacket(shellState.shellForgePos()));
+            TransferPlayerPacket.transfer(this.server, player, null, shellState.shellForgePos());
+            ModNetworking.sendToPlayer(player, new AfterDeathPacket(shellState.shellForgePos()));
         } else {
             if (this.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) {
                 this.playershells$dropItemsAndExp(spawn);
             }
             this.playershells$applyData(backup, spawn);
-            ModNetworking.sendToPlayer(serverPlayer, new AfterDeathPacket(spawn));
+            ModNetworking.sendToPlayer(player, new AfterDeathPacket(spawn));
         }
         ci.cancel();
     }
 
+    @Unique
+    private void playershells$prepareDeathTransfer() {
+        this.removeEntitiesOnShoulder();
+        this.stopRiding();
+        this.ejectPassengers();
+        this.clearFire();
+        this.setTicksFrozen(0);
+        this.setSharedFlagOnFire(false);
+        if (this.level().getGameRules().getBoolean(GameRules.RULE_FORGIVE_DEAD_PLAYERS)) {
+            this.tellNeutralMobsThatIDied();
+        }
+    }
+
+    @Override
+    public void playershells$travelTo(ServerLevel level, PositionReference target) {
+        BlockPos pos = target.pos();
+        this.playershells$travelFrom = this.level().dimension();
+        this.playershells$travelTarget = level.dimension();
+        try {
+            this.teleportTo(level, pos.getX() + 0.5, pos.getY() + 0.0625, pos.getZ() + 0.5, target.facing().toYRot(), 0);
+        } finally {
+            this.playershells$travelFrom = null;
+            this.playershells$travelTarget = null;
+        }
+    }
+
+    @Override
+    public boolean playershells$allowsTravel(ResourceKey<Level> destination) {
+        return this.level().dimension() == this.playershells$travelFrom && destination == this.playershells$travelTarget;
+    }
+
     @Override
     public void playershells$applyData(final CompoundTag tag, final PositionReference posReference) {
-        this.isShellTeleporting = true;
         if (this.getServer() == null) {
             return;
         }
@@ -179,12 +205,12 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
             ForgeEventFactory.firePlayerRespawnEvent(serverPlayer, targetLevel.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
         }
 
-        if (ShellSavedData.isTrueBody(tag)) {
-            ShellSavedData.getShellData(this.serverLevel()).removeTrueBodyBackup(this.getUUID());
+        final ShellSavedData data = ShellSavedData.getShellData(this.serverLevel());
+        if (ShellSavedData.isTrueBody(tag) && !data.getHunt(this.getUUID()).getBoolean("pending")) {
+            data.removeTrueBodyBackup(this.getUUID());
         }
 
         ModNetworking.sendToPlayer(serverPlayer, new FinishedSyncPacket());
-        this.isShellTeleporting = false;
     }
 
     @Override

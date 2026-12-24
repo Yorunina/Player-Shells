@@ -1,5 +1,6 @@
 package com.ultramega.playershells.storage;
 
+import com.ultramega.playershells.Hunt;
 import com.ultramega.playershells.blockentities.ShellForgeBlockEntity;
 import com.ultramega.playershells.network.ModNetworking;
 import com.ultramega.playershells.packet.s2c.SyncShellDataPacket;
@@ -37,6 +38,7 @@ public class ShellSavedData extends SavedData {
     private static final String INF_LIFE_SHELL_TAG = "infLifeShell";
 
     private final Multimap<UUID, ShellState> entries;
+    private CompoundTag hunts = new CompoundTag();
     /**
      * Last infLifeShell=true body per player. Independent from {@link #entries};
      * breaking a forge must not delete this, and the radial menu never lists it.
@@ -51,6 +53,7 @@ public class ShellSavedData extends SavedData {
     public ShellSavedData(final CompoundTag tag) {
         this.entries = ArrayListMultimap.create();
         this.trueBodyBackups = new HashMap<>();
+        this.hunts = tag.getCompound("hunts");
         if (tag.contains(ENTRIES_TAG, CompoundTag.TAG_LIST)) {
             final ListTag list = tag.getList(ENTRIES_TAG, CompoundTag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {
@@ -120,6 +123,7 @@ public class ShellSavedData extends SavedData {
         ShellState fallback = null;
 
         for (final ShellState shellState : this.getAll(playerUuid)) {
+            if (isHuntHome(playerUuid, shellState.shellUUID()) || Hunt.TYPE.equals(shellState.playerData().getString("playerType"))) continue;
             if (shellState.shellCreationProgress() == 100) {
                 if (shellState.shellForgePos().dimension().equals(location)) {
                     final double distSqr = playerPos.distSqr(shellState.shellForgePos().pos());
@@ -134,6 +138,21 @@ public class ShellSavedData extends SavedData {
         }
 
         return nearest != null ? nearest : fallback;
+    }
+
+    public CompoundTag getHunt(UUID owner) {
+        return this.hunts.getCompound(owner.toString());
+    }
+
+    public boolean isHuntHome(UUID owner, UUID shell) {
+        final CompoundTag run = getHunt(owner);
+        return run.hasUUID("home") && run.getUUID("home").equals(shell);
+    }
+
+    public void setHunt(UUID owner, CompoundTag hunt) {
+        if (hunt.isEmpty()) this.hunts.remove(owner.toString());
+        else this.hunts.put(owner.toString(), hunt);
+        super.setDirty();
     }
 
     public void putTrueBodyBackup(final UUID playerUuid, final CompoundTag playerData) {
@@ -199,6 +218,7 @@ public class ShellSavedData extends SavedData {
             backupList.add(entryTag);
         }
         tag.put(TRUE_BODY_BACKUPS_TAG, backupList);
+        tag.put("hunts", this.hunts.copy());
         return tag;
     }
 
@@ -219,6 +239,7 @@ public class ShellSavedData extends SavedData {
                 continue;
             }
 
+            if (isHuntHome(entry.getKey(), shellState.shellUUID())) continue;
             final ServerLevel targetLevel = findTargetLevel(level.getServer(), shellState.shellForgePos());
             if (targetLevel == null) {
                 iterator.remove();

@@ -1,0 +1,164 @@
+package com.ultramega.playershells;
+
+import com.ultramega.playershells.storage.ShellSavedData;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.event.entity.living.LivingExperienceDropEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
+
+@EventBusSubscriber
+public final class HuntTrial {
+    private static final Map<UUID, HuntTrial> active = new HashMap<>();
+    private static final String DOCK = "ribcage:hunt_dock";
+    private static final String MOB = "playershells.huntTrialMob";
+    private final String id, run;
+    private final UUID attempt = UUID.randomUUID();
+    private final ServerPlayer player;
+    private final BlockPos station;
+    private final ItemStack reward;
+    private final HuntDefense defense;
+    private Entity gate;
+    private boolean paid;
+
+    private HuntTrial(ServerPlayer player, String id, BlockPos station, ItemStack reward) {
+        this.player = player;
+        this.id = id;
+        this.defense = new HuntDefense(id);
+        this.run = Hunt.currentRun(player);
+        this.station = station;
+        this.reward = reward.copy();
+    }
+
+    static boolean busy(ServerPlayer player) {
+        return active.containsKey(player.getUUID());
+    }
+
+    static void abandon(ServerPlayer player) {
+        final HuntTrial t = active.get(player.getUUID());
+        if (t != null && t.player == player) t.abort();
+    }
+
+    private void abort() {
+        if (!active.remove(player.getUUID(), this)) return;
+        defense.discard();
+        if (gate != null && !gate.isRemoved()) gate.discard();
+    }
+
+    private boolean present() {
+        return !player.isRemoved() && Hunt.isActive(player) && run.equals(Hunt.currentRun(player))
+            && player.blockPosition().distSqr(station) <= 32 * 32;
+    }
+
+    public static boolean open(ServerPlayer player, String id, BlockPos station, ItemStack fee, ItemStack reward,
+                               Function<CompoundTag, String> spawn) {
+        final ItemStack hand = player.getMainHandItem();
+        if (!Hunt.isActive(player) || busy(player) || player.blockPosition().distSqr(station) > 25
+            || fee.isEmpty() || !hand.is(fee.getItem())) return false;
+        if (DOCK.equals(id) && ShellSavedData.getShellData(player.serverLevel()).getHunt(player.getUUID()).getBoolean("qualified")) return false;
+        for (final HuntTrial other : active.values()) if (other.station.equals(station)) return false;
+        final HuntTrial trial = new HuntTrial(player, id, station, reward);
+        final CompoundTag tag = new CompoundTag();
+        tag.putUUID("attemptId", trial.attempt);
+        tag.putString("runId", trial.run);
+        active.put(player.getUUID(), trial);
+        try {
+            // GatewayEvents.opened runs inside spawn, before the result is available.
+            if (!"SUCCESS".equals(spawn.apply(tag)) || trial.gate == null || trial.gate.isRemoved()
+                || active.get(player.getUUID()) != trial || !trial.present()
+                || player.getMainHandItem() != hand || !hand.is(fee.getItem())) return false;
+            hand.shrink(1);
+            trial.paid = true;
+            return true;
+        } finally {
+            if (!trial.paid) {
+                active.remove(player.getUUID(), trial);
+                if (trial.gate != null) trial.gate.discard();
+            }
+        }
+    }
+
+    private static HuntTrial match(String id, UUID instance, UUID owner, Entity gate, CompoundTag data) {
+        final HuntTrial t = active.get(owner);
+        if (t == null || !t.id.equals(id) || !gate.getUUID().equals(instance) || gate.level() != t.player.level()
+            || !data.hasUUID("attemptId") || !t.attempt.equals(data.getUUID("attemptId"))
+            || !t.run.equals(data.getString("runId"))) return null;
+        return t;
+    }
+
+    public static void opened(String id, UUID instance, UUID owner, Entity gate, CompoundTag data) {
+        final HuntTrial trial = match(id, instance, owner, gate, data);
+        if (trial != null && trial.gate == null && trial.present()) trial.gate = gate;
+    }
+
+    public static void muster(String id, UUID instance, UUID owner, Entity gate, CompoundTag data,
+                              LivingEntity mob, int wave, int pad, int health, int armor, boolean link) {
+        final HuntTrial trial = match(id, instance, owner, gate, data);
+        if (trial == null || trial.gate != gate || !trial.paid || !trial.present() || mob.level() != gate.level()) return;
+        trial.defense.add(mob, wave, pad, health, armor, link);
+    }
+
+    public static void completed(String id, UUID instance, UUID owner, Entity gate, CompoundTag data) {
+        final HuntTrial trial = match(id, instance, owner, gate, data);
+        if (trial == null || trial.gate != gate || !trial.paid || !active.remove(owner, trial) || !trial.present()) return;
+        if (DOCK.equals(id)) {
+            if (Hunt.qualify(trial.player, trial.run))
+                trial.player.sendSystemMessage(Component.translatable("hunt.kubejs.dock_clear"));
+        } else HuntField.grant(trial.player, trial.reward);
+    }
+
+    public static void closed(String id, UUID instance, UUID owner, Entity gate, CompoundTag data) {
+        final HuntTrial trial = match(id, instance, owner, gate, data);
+        if (trial != null && trial.gate == gate) active.remove(owner, trial);
+    }
+
+    @SubscribeEvent
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || active.isEmpty()) return;
+        for (final HuntTrial t : List.copyOf(active.values())) {
+            if (!t.present() || t.gate == null || t.gate.isRemoved()) t.abort();
+            else if (t.paid) t.defense.tick(t.player, t.station);
+        }
+    }
+
+    @SubscribeEvent
+    public static void leave(EntityLeaveLevelEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) abandon(player);
+    }
+
+    @SubscribeEvent
+    public static void stop(ServerStoppedEvent event) {
+        active.clear();
+    }
+
+    public static void mark(LivingEntity mob) {
+        mob.getPersistentData().putBoolean(MOB, true);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void drops(LivingDropsEvent event) {
+        if (Hunt.inHunt(event.getEntity().level().dimension()) && event.getEntity().getPersistentData().getBoolean(MOB))
+            event.getDrops().clear();
+    }
+
+    @SubscribeEvent
+    public static void experience(LivingExperienceDropEvent event) {
+        if (Hunt.inHunt(event.getEntity().level().dimension()) && event.getEntity().getPersistentData().getBoolean(MOB))
+            event.setCanceled(true);
+    }
+}
