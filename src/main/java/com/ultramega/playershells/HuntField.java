@@ -1,6 +1,5 @@
 package com.ultramega.playershells;
 
-import com.ultramega.playershells.storage.ShellSavedData;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,8 +9,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -91,7 +88,7 @@ public final class HuntField {
         return false;
     }
 
-    private static HuntTide tide(ItemStack necklace) {
+    static HuntTide tide(ItemStack necklace) {
         final CompoundTag tag = necklace.getTagElement("HuntTide");
         return tag == null ? new HuntTide(0, 0) : new HuntTide(tag.getLong("total"), tag.getLong("delivered"));
     }
@@ -117,6 +114,11 @@ public final class HuntField {
         if (speed != null) speed.setBaseValue(speed.getBaseValue() * (stage == 3 ? 1.25 : 1.15));
     }
 
+    static boolean nearGate(ServerPlayer player) {
+        return !player.serverLevel().getEntities(player, player.getBoundingBox().inflate(64),
+            e -> BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getNamespace().equals("gateways")).isEmpty();
+    }
+
     public static void lure(ServerPlayer player, ItemStack tracker, int interval, int count, Supplier<Mob> create,
                             BiConsumer<Mob, Integer> enhance) {
         final ServerLevel level = player.serverLevel();
@@ -129,9 +131,9 @@ public final class HuntField {
             if (mob.distanceToSqr(player) <= 64 * 64) area++;
         }
         int slots = Math.min(PERSONAL - own, REGIONAL - area);
-        if (slots <= 0 || !level.getEntities(player, player.getBoundingBox().inflate(64),
-            e -> BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getNamespace().equals("gateways")).isEmpty()) return;
-        final int rank = Math.max(0, (int) ((Math.hypot(player.getX(), player.getZ()) - 128) / 32));
+        if (slots <= 0 || nearGate(player)) return;
+        final double distance = Math.hypot(player.getX(), player.getZ());
+        final int rank = distance < 160 ? 0 : 1 + (int) ((distance - 160) / 64);
         final HuntTide tide = tide(tracker);
         int stage = rank > 0 && !tracker.isEmpty() ? tide.next() : 0;
         slots = Math.min(slots, count + (stage == 0 ? 0 : 1));
@@ -203,42 +205,10 @@ public final class HuntField {
         reward.accept(killer, mob, tag, rapid);
     }
 
-    public static boolean collectSample(ServerPlayer player) {
-        if (!Hunt.isActive(player)) return false;
-        final ShellSavedData data = ShellSavedData.getShellData(player.serverLevel());
-        final CompoundTag run = data.getHunt(player.getUUID());
-        if (!run.contains("samples")) return false;
-        final CompoundTag offer = run.getCompound("samples");
-        final ItemStack first = ItemStack.of(offer.getCompound("first"));
-        final ItemStack second = ItemStack.of(offer.getCompound("second"));
-        if (!player.getMainHandItem().isEmpty()) {
-            player.sendSystemMessage(Component.translatable("hunt.kubejs.choose", first.getHoverName(), second.getHoverName()));
-            return true;
-        }
-        run.remove("samples");
-        data.setHunt(player.getUUID(), run);
-        grant(player, player.isShiftKeyDown() ? second : first);
-        return true;
-    }
-
     public static void grant(ServerPlayer player, ItemStack stack) {
         if (!Hunt.isActive(player) || stack.isEmpty()) return;
         final ItemStack left = stack.copy();
         player.getInventory().add(left);
         if (!left.isEmpty()) player.drop(left, false);
-    }
-
-    static void unpackLegacy(ServerPlayer player, CompoundTag run) {
-        if (!run.contains("mail") && !run.contains("lureProgress") && !run.contains("lastFieldKill") && !run.contains("dockInstance")
-            && !run.contains("tideTotal") && !run.contains("tideDelivered")) return;
-        final ListTag items = run.getList("mail", Tag.TAG_COMPOUND);
-        run.remove("mail");
-        run.remove("lureProgress");
-        run.remove("lastFieldKill");
-        run.remove("dockInstance");
-        run.remove("tideTotal");
-        run.remove("tideDelivered");
-        ShellSavedData.getShellData(player.serverLevel()).setHunt(player.getUUID(), run);
-        for (int i = 0; i < items.size(); i++) grant(player, ItemStack.of(items.getCompound(i)));
     }
 }

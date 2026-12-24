@@ -176,7 +176,6 @@ public final class Hunt {
             run.remove("parked");
             run.remove("pending");
             data.setHunt(owner, run);
-            if (!fresh) HuntField.unpackLegacy(player, run);
             return true;
         });
     }
@@ -193,7 +192,6 @@ public final class Hunt {
     @Nullable
     private static String exitBlock(ServerPlayer player, CompoundTag run) {
         if (!sameRun(player, run) || !run.getBoolean("qualified") || HuntTrial.busy(player)) return "locked";
-        if (run.contains("samples")) return "samples";
         return null;
     }
 
@@ -305,10 +303,6 @@ public final class Hunt {
             return;
         }
         final boolean inRun = isHunter(player) || run.hasUUID("home") || inHunt(player.level().dimension());
-        if (inRun && !active(player, run)) {
-            hold(player);
-        } else if (inRun) {
-            HuntField.unpackLegacy(player, run);
-        }
+        if (inRun && !active(player, run)) hold(player);
     }
 }

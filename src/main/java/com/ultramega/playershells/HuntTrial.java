@@ -5,14 +5,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
@@ -34,7 +39,7 @@ public final class HuntTrial {
     private final ItemStack reward;
     private final HuntDefense defense;
     private Entity gate;
-    private boolean paid;
+    private boolean started;
 
     private HuntTrial(ServerPlayer player, String id, BlockPos station, ItemStack reward) {
         this.player = player;
@@ -71,7 +76,37 @@ public final class HuntTrial {
         if (!Hunt.isActive(player) || busy(player) || player.blockPosition().distSqr(station) > 25
             || fee.isEmpty() || !hand.is(fee.getItem())) return false;
         if (DOCK.equals(id) && ShellSavedData.getShellData(player.serverLevel()).getHunt(player.getUUID()).getBoolean("qualified")) return false;
+        return start(player, id, station, fee, reward, spawn);
+    }
+
+    public static boolean encounter(ServerPlayer player, String id, ItemStack necklace, ItemStack reward,
+                                    BiFunction<CompoundTag, BlockPos, String> spawn) {
+        if (!id.startsWith("ribcage:hunt_rift_") || necklace.isEmpty() || reward.isEmpty()) return false;
+        final HuntTide tide = HuntField.tide(necklace);
+        if (tide.next() == 0 || busy(player) || !Hunt.isActive(player)
+            || Math.hypot(player.getX(), player.getZ()) < 160 || HuntField.nearGate(player)) return false;
+        final ServerLevel level = player.serverLevel();
+        final Direction facing = player.getDirection();
+        for (int i = 0; i < 4; i++) {
+            final Direction side = Direction.from2DDataValue(facing.get2DDataValue() + i);
+            final BlockPos column = player.blockPosition().relative(side, 6);
+            if (!level.isPositionEntityTicking(column)) continue;
+            final BlockPos pos = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
+            final AABB space = new AABB(pos).inflate(1, 0, 1).expandTowards(0, 3, 0);
+            if (Math.abs(pos.getY() - player.getY()) > 2 || !level.getWorldBorder().isWithinBounds(pos)
+                || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)
+                || !level.noCollision(space) || level.containsAnyLiquid(space)) continue;
+            if (!start(player, id, pos, ItemStack.EMPTY, reward, data -> spawn.apply(data, pos))) return false;
+            necklace.getOrCreateTagElement("HuntTide").putLong("delivered", tide.issued().delivered());
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean start(ServerPlayer player, String id, BlockPos station, ItemStack fee, ItemStack reward,
+                                 Function<CompoundTag, String> spawn) {
         for (final HuntTrial other : active.values()) if (other.station.equals(station)) return false;
+        final ItemStack hand = player.getMainHandItem();
         final HuntTrial trial = new HuntTrial(player, id, station, reward);
         final CompoundTag tag = new CompoundTag();
         tag.putUUID("attemptId", trial.attempt);
@@ -81,12 +116,12 @@ public final class HuntTrial {
             // GatewayEvents.opened runs inside spawn, before the result is available.
             if (!"SUCCESS".equals(spawn.apply(tag)) || trial.gate == null || trial.gate.isRemoved()
                 || active.get(player.getUUID()) != trial || !trial.present()
-                || player.getMainHandItem() != hand || !hand.is(fee.getItem())) return false;
-            hand.shrink(1);
-            trial.paid = true;
+                || (!fee.isEmpty() && (player.getMainHandItem() != hand || !hand.is(fee.getItem())))) return false;
+            if (!fee.isEmpty()) hand.shrink(1);
+            trial.started = true;
             return true;
         } finally {
-            if (!trial.paid) {
+            if (!trial.started) {
                 active.remove(player.getUUID(), trial);
                 if (trial.gate != null) trial.gate.discard();
             }
@@ -109,13 +144,13 @@ public final class HuntTrial {
     public static void muster(String id, UUID instance, UUID owner, Entity gate, CompoundTag data,
                               LivingEntity mob, int wave, int pad, int health, int armor, boolean link) {
         final HuntTrial trial = match(id, instance, owner, gate, data);
-        if (trial == null || trial.gate != gate || !trial.paid || !trial.present() || mob.level() != gate.level()) return;
+        if (trial == null || trial.gate != gate || !trial.started || !trial.present() || mob.level() != gate.level()) return;
         trial.defense.add(mob, wave, pad, health, armor, link);
     }
 
     public static void completed(String id, UUID instance, UUID owner, Entity gate, CompoundTag data) {
         final HuntTrial trial = match(id, instance, owner, gate, data);
-        if (trial == null || trial.gate != gate || !trial.paid || !active.remove(owner, trial) || !trial.present()) return;
+        if (trial == null || trial.gate != gate || !trial.started || !active.remove(owner, trial) || !trial.present()) return;
         if (DOCK.equals(id)) {
             if (Hunt.qualify(trial.player, trial.run))
                 trial.player.sendSystemMessage(Component.translatable("hunt.kubejs.dock_clear"));
@@ -132,7 +167,7 @@ public final class HuntTrial {
         if (event.phase != TickEvent.Phase.END || active.isEmpty()) return;
         for (final HuntTrial t : List.copyOf(active.values())) {
             if (!t.present() || t.gate == null || t.gate.isRemoved()) t.abort();
-            else if (t.paid) t.defense.tick(t.player, t.station);
+            else if (t.started) t.defense.tick(t.player, t.station);
         }
     }
 

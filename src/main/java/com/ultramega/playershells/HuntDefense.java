@@ -19,12 +19,12 @@ final class HuntDefense {
     private static final double RADIUS = 2.75;
     private record Unit(LivingEntity mob, int core, boolean shell, boolean link) {}
     private final List<Unit> units = new ArrayList<>();
-    private final boolean factory;
+    private final String id;
     private int wave, side, remaining, progress, age;
     private boolean broken;
 
     HuntDefense(String id) {
-        factory = "ribcage:hunt_factory".equals(id);
+        this.id = id;
     }
 
     void add(LivingEntity mob, int number, int pad, int health, int armor, boolean link) {
@@ -60,7 +60,14 @@ final class HuntDefense {
             if (unit.shell) shell = true;
         }
         if (!shell) return;
-        if (remaining > 0) charge(owner, base);
+        if (linked && "ribcage:hunt_feast".equals(id) && age % 100 == 0) {
+            for (final Unit unit : units) {
+                if (unit.link || !unit.mob.isAlive()) continue;
+                unit.mob.heal(unit.mob.getMaxHealth() * 0.2f);
+                owner.serverLevel().sendParticles(ParticleTypes.HEART, unit.mob.getX(), unit.mob.getEyeY(), unit.mob.getZ(), 2, 0.2, 0.2, 0.2, 0);
+            }
+        }
+        if (remaining > 0 && (!linked || !"ribcage:hunt_rose".equals(id))) charge(owner, base);
         if (!linked && remaining == 0) {
             broken = true;
             for (final Unit unit : units) {
@@ -75,13 +82,16 @@ final class HuntDefense {
             owner.playNotifySound(SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 0.5f, 1.3f);
             return;
         }
-        if (factory && age % 120 == 0) {
+        if ("ribcage:hunt_factory".equals(id) && age % 120 == 0) {
             for (final Unit unit : units) if (unit.shell && unit.mob.isAlive()) unit.mob.heal(unit.mob.getMaxHealth() * 0.03f);
         }
     }
 
     private void charge(ServerPlayer owner, BlockPos base) {
-        final double x = base.getX() + 8.5, z = base.getZ() + 0.5 + side * 5, y = base.getY();
+        final boolean rotary = "ribcage:hunt_dynamo".equals(id);
+        final double angle = rotary ? age * Math.PI / 140 : Math.PI / 2;
+        final double x = base.getX() + 8.5 + (rotary ? side * 5 * Math.cos(angle) : 0);
+        final double z = base.getZ() + 0.5 + side * 5 * Math.sin(angle), y = base.getY();
         final double dx = owner.getX() - x, dz = owner.getZ() - z;
         if (dx * dx + dz * dz <= RADIUS * RADIUS && Math.abs(owner.getY() - y) <= 1.5) {
             if (++progress == CHARGE) {
@@ -93,7 +103,7 @@ final class HuntDefense {
             }
         }
         if (age == 1 || age % 5 == 0) {
-            final SimpleParticleType light = factory ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME;
+            final SimpleParticleType light = "ribcage:hunt_factory".equals(id) ? ParticleTypes.FLAME : ParticleTypes.SOUL_FIRE_FLAME;
             int lit = progress * SEGMENTS / CHARGE;
             for (int i = 0; i < SEGMENTS; i++) {
                 double a = i * 2 * Math.PI / SEGMENTS;
