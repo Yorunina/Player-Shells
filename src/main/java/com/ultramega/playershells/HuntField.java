@@ -200,7 +200,7 @@ public final class HuntField {
         if (tag.getInt("rogue_hunt_rank") > 0) {
             final long now = killer.serverLevel().getGameTime();
             final Long previous = lastKills.put(killer, now);
-            rapid = previous != null && now >= previous && now - previous <= 8 * 20;
+            rapid = previous != null && now >= previous && now - previous <= 12 * 20;
         }
         reward.accept(killer, mob, tag, rapid);
     }
