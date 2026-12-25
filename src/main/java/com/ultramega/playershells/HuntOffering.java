@@ -34,7 +34,7 @@ final class HuntOffering extends Display.ItemDisplay {
         tag.putString("billboard", "vertical");
         tag.putString("item_display", "ground");
         readAdditionalSaveData(tag);
-        setPos(pos.getX() + 0.5, pos.getY() + 1.29, pos.getZ() + 0.5);
+        setPos(pos.getX() + 0.5, pos.getY() + 1.13, pos.getZ() + 0.5);
     }
 
     @Override
@@ -52,8 +52,8 @@ final class HuntOffering extends Display.ItemDisplay {
     boolean ready(ServerLevel level, BlockPos pos) {
         if (remaining == 24 || remaining == 12)
             level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 0.8F, remaining == 24 ? 0.8F : 1.2F);
-        if (remaining % 6 == 0)
-            level.sendParticles(ParticleTypes.GLOW, pos.getX() + 0.5, pos.getY() + 1.16, pos.getZ() + 0.5, 1, 0.10, 0.045, 0.10, 0.005);
+        if (remaining % 4 == 0)
+            level.sendParticles(ParticleTypes.GLOW, pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5, 3, 0.21, 0.09, 0.21, 0.01);
         return --remaining == 0;
     }
 
