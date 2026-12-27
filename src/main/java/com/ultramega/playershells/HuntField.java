@@ -66,8 +66,12 @@ public final class HuntField {
         reward = null;
     }
 
-    private static boolean safe(Entity e) {
-        return e.getX() * e.getX() + e.getZ() * e.getZ() < 64 * 64;
+    static boolean safe(Entity e) {
+        return safe(e.getX(), e.getZ());
+    }
+
+    static boolean safe(double x, double z) {
+        return x * x + z * z < 64 * 64;
     }
 
     private static boolean place(Mob mob, ServerPlayer player) {
@@ -135,7 +139,7 @@ public final class HuntField {
         final double distance = Math.hypot(player.getX(), player.getZ());
         final int rank = distance < 160 ? 0 : 1 + (int) ((distance - 160) / 64);
         final HuntTide tide = tide(tracker);
-        int stage = rank > 0 && !tracker.isEmpty() ? tide.next() : 0;
+        int stage = tide.next();
         slots = Math.min(slots, count + (stage == 0 ? 0 : 1));
         int spawned = 0;
         for (int i = 0; i < slots; i++) {
@@ -146,7 +150,7 @@ public final class HuntField {
             tag.putInt("rogue_hunt_rank", rank);
             boolean bonus = stage != 0;
             if (bonus) tag.putInt("tideEvent", stage);
-            else if (rank > 0) tag.putInt("tideGain", HuntTide.gain(interval, count));
+            else tag.putInt("tideGain", HuntTide.gain(interval, count));
             enhance.accept(mob, rank);
             if (bonus) enhanceTide(mob, stage);
             mob.setHealth(mob.getMaxHealth());

@@ -13,6 +13,7 @@ import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -21,6 +22,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 
 import static com.ultramega.playershells.blockentities.ShellForgeBlockEntity.ShellStates.CREATE;
 import static com.ultramega.playershells.utils.MathUtils.findTargetLevel;
@@ -180,13 +182,21 @@ public final class Hunt {
         });
     }
 
-    static boolean qualify(ServerPlayer player, String runId) {
+    static void qualify(ServerPlayer player, String runId) {
         final ShellSavedData data = ShellSavedData.getShellData(player.serverLevel());
         final CompoundTag run = data.getHunt(player.getUUID());
-        if (!active(player, run) || !run.getString("id").equals(runId) || run.getBoolean("qualified")) return false;
+        if (!active(player, run) || !run.getString("id").equals(runId) || run.getBoolean("qualified")) return;
         run.putBoolean("qualified", true);
         data.setHunt(player.getUUID(), run);
-        return true;
+    }
+
+    public static void signalGateway(ServerLevel level, BlockPos pos) {
+        if (!isGateway(level, pos)) return;
+        for (final ServerPlayer player : level.getEntitiesOfClass(ServerPlayer.class, new AABB(pos).inflate(24))) {
+            if (exitBlock(player, ShellSavedData.getShellData(level).getHunt(player.getUUID())) != null) continue;
+            level.sendParticles(player, ParticleTypes.END_ROD, false, pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5,
+                6, 0.44, 0.65, 0.44, 0.015);
+        }
     }
 
     @Nullable

@@ -32,6 +32,8 @@ public final class HuntTrial {
     private static final Map<UUID, HuntTrial> active = new HashMap<>();
     private static final String DOCK = "ribcage:hunt_dock";
     private static final String MOB = "playershells.huntTrialMob";
+    private static final int RIFT_SPAWN_RADIUS = 7, MEDIUM_GATE_WIDTH = 4;
+    private static final double SPAWN_HALF_EXTENT = RIFT_SPAWN_RADIUS + MEDIUM_GATE_WIDTH / 2.0;
     private final String id, run;
     private final UUID attempt = UUID.randomUUID();
     private final ServerPlayer player;
@@ -100,13 +102,13 @@ public final class HuntTrial {
         if (!id.startsWith("ribcage:hunt_rift_") || necklace.isEmpty() || reward.isEmpty()) return false;
         final HuntTide tide = HuntField.tide(necklace);
         if (tide.next() == 0 || busy(player) || !Hunt.isActive(player)
-            || Math.hypot(player.getX(), player.getZ()) < 160 || HuntField.nearGate(player)) return false;
+            || HuntField.safe(player) || HuntField.nearGate(player)) return false;
         final ServerLevel level = player.serverLevel();
         final Direction facing = player.getDirection();
         for (int i = 0; i < 4; i++) {
             final Direction side = Direction.from2DDataValue(facing.get2DDataValue() + i);
             final BlockPos column = player.blockPosition().relative(side, 6);
-            if (!level.isPositionEntityTicking(column)) continue;
+            if (overlapsSafeZone(column.getX(), column.getZ()) || !level.isPositionEntityTicking(column)) continue;
             final BlockPos pos = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
             final AABB space = new AABB(pos).inflate(1, 0, 1).expandTowards(0, 3, 0);
             if (Math.abs(pos.getY() - player.getY()) > 2 || !level.getWorldBorder().isWithinBounds(pos)
@@ -118,6 +120,13 @@ public final class HuntTrial {
             return true;
         }
         return false;
+    }
+
+    private static boolean overlapsSafeZone(int x, int z) {
+        // The gate is centered on the block (+0.5); open-field spawning adds another +0.5 on each axis.
+        final double dx = Math.max(0, Math.abs(x + 1.0) - SPAWN_HALF_EXTENT);
+        final double dz = Math.max(0, Math.abs(z + 1.0) - SPAWN_HALF_EXTENT);
+        return HuntField.safe(dx, dz);
     }
 
     private boolean start(Function<CompoundTag, Entity> spawn) {
@@ -182,10 +191,8 @@ public final class HuntTrial {
     public static void completed(String id, UUID instance, UUID owner, Entity gate, CompoundTag data) {
         final HuntTrial trial = match(id, instance, owner, gate, data);
         if (trial == null || trial.gate != gate || !trial.started || !active.remove(owner, trial) || !trial.present()) return;
-        if (DOCK.equals(id)) {
-            if (Hunt.qualify(trial.player, trial.run))
-                trial.player.sendSystemMessage(Component.translatable("hunt.kubejs.dock_clear"));
-        } else HuntField.grant(trial.player, trial.reward);
+        if (DOCK.equals(id)) Hunt.qualify(trial.player, trial.run);
+        else HuntField.grant(trial.player, trial.reward);
     }
 
     public static void closed(String id, UUID instance, UUID owner, Entity gate, CompoundTag data) {
