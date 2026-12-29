@@ -5,7 +5,12 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "playershells.refmap.json",
   "mixins": [
-    "MixinServerPlayer"
+    "MixinServerPlayer",
+    "MixinPlayerList",
+    "MixinChestCavityInstance",
+    "MixinChestCavityScreenHandler",
+    "MixinChestCavityUtil",
+    "MixinOriginChest"
   ],
   "client": [
     "MixinCamera",

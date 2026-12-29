@@ -1,5 +1,6 @@
 package com.ultramega.playershells.blockentities;
 
+import com.ultramega.playershells.Differentiation;
 import com.ultramega.playershells.Config;
 import com.ultramega.playershells.Hunt;
 import com.ultramega.playershells.blocks.AbstractMultiblockBlock;
@@ -10,6 +11,7 @@ import com.ultramega.playershells.registry.ModBlocks;
 import com.ultramega.playershells.registry.ModSoundEvents;
 import com.ultramega.playershells.storage.ShellSavedData;
 import com.ultramega.playershells.storage.ShellState;
+import com.ultramega.playershells.utils.ChestOwner;
 import com.ultramega.playershells.utils.PositionReference;
 import com.ultramega.playershells.utils.ShellPlayer;
 import com.ultramega.playershells.utils.SoundHandler;
@@ -65,15 +67,16 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
     private static final ResourceLocation LIVING_FLESH = new ResourceLocation("biomancy", "living_flesh");
     private static final float OPEN_SPEED = 0.12f;
 
-    public final ItemStackHandler inventoryHandler = new ItemStackHandler(1) {
+    public final ItemStackHandler inventoryHandler = new ItemStackHandler(2) {
         @Override
         public boolean isItemValid(final int slot, final ItemStack stack) {
-            return !gateway && shellState == ShellStates.CREATE && !stack.isEmpty() && stack.is(livingFlesh());
+            return !gateway && shellState == ShellStates.CREATE && !stack.isEmpty()
+                && (slot == 0 ? stack.is(livingFlesh()) : stack.is(Differentiation.CORES) && !stack.is(livingFlesh()));
         }
 
         @Override
         public int getSlotLimit(final int slot) {
-            return FLESH_COST;
+            return slot == 0 ? FLESH_COST : 1;
         }
 
         @Override
@@ -211,6 +214,7 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         this.playerState = PlayerStates.NONE;
         this.shellPercentage = 100;
         if (this.level instanceof ServerLevel serverLevel && player instanceof ShellPlayer shellPlayer) {
+            ChestOwner.closeViewers(player);
             this.shellUuid = UUID.randomUUID();
             ShellSavedData.getShellData(serverLevel).add(this.playerUuid, new ShellState(
                 this.shellUuid, new PositionReference(this.getBlockPos(), this.getBlockState().getValue(FACING), this.level.dimension().location()),
@@ -225,13 +229,20 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
 
     public boolean canCreateShell() {
         final ItemStack input = this.inventoryHandler.getStackInSlot(0);
-        return this.inventoryHandler.isItemValid(0, input) && input.getCount() == FLESH_COST;
+        final ItemStack core = this.inventoryHandler.getStackInSlot(1);
+        return this.inventoryHandler.isItemValid(0, input) && input.getCount() == FLESH_COST
+            && (core.isEmpty() || core.getCount() == 1 && this.inventoryHandler.isItemValid(1, core));
     }
 
     public boolean createFromFlesh(final Player player) {
         if (!(this.level instanceof ServerLevel level) || !this.canCreateShell()) return false;
 
         final CompoundTag body = this.createFreshPlayerData(level);
+        final ItemStack core = this.inventoryHandler.getStackInSlot(1);
+        if (!core.isEmpty()) {
+            if (!Differentiation.initialize(level, player, core, body)) return false;
+            this.inventoryHandler.extractItem(1, 1, false);
+        }
         this.inventoryHandler.extractItem(0, FLESH_COST, false);
         this.setPlayerUuid(player.getUUID());
         this.shellState = ShellStates.CREATING;
@@ -324,7 +335,9 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         super.load(tag);
 
         if (tag.contains("inv")) {
-            this.inventoryHandler.deserializeNBT(tag.getCompound("inv"));
+            final CompoundTag inventory = tag.getCompound("inv").copy();
+            inventory.putInt("Size", 2);
+            this.inventoryHandler.deserializeNBT(inventory);
         }
         if (tag.contains("playerUuid")) {
             this.playerUuid = tag.getUUID("playerUuid");

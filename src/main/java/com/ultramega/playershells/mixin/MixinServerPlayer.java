@@ -1,5 +1,6 @@
 package com.ultramega.playershells.mixin;
 
+import com.ultramega.playershells.Differentiation;
 import com.ultramega.playershells.Hunt;
 import com.ultramega.playershells.Config;
 import com.ultramega.playershells.network.ModNetworking;
@@ -8,6 +9,7 @@ import com.ultramega.playershells.packet.s2c.AfterDeathPacket;
 import com.ultramega.playershells.packet.s2c.FinishedSyncPacket;
 import com.ultramega.playershells.storage.ShellSavedData;
 import com.ultramega.playershells.storage.ShellState;
+import com.ultramega.playershells.utils.ChestOwner;
 import com.ultramega.playershells.utils.PositionReference;
 import com.ultramega.playershells.utils.ShellPlayer;
 
@@ -17,6 +19,7 @@ import com.mojang.authlib.GameProfile;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -76,6 +79,10 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
 
     @Unique
     public String playerType = "default";
+    @Unique
+    private CompoundTag playershells$body = new CompoundTag();
+    @Unique
+    private ListTag playershells$pendingOrgans;
 
     @Unique
     private ResourceKey<Level> playershells$travelFrom;
@@ -106,6 +113,11 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
             return;
         }
 
+        ChestOwner.closeViewers(player);
+        final ListTag organs = this.playershells$organs();
+        final ServerLevel deathLevel = player.serverLevel();
+        final BlockPos deathPos = player.blockPosition();
+        final boolean keep = deathLevel.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY);
         this.playershells$sendDeathMessageInChat();
         playershells$prepareDeathTransfer();
         if (!this.isSpectator()) {
@@ -126,7 +138,54 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
             if (this.infLifeShell && this.level().dimension() == Level.OVERWORLD && this.isAlive()) savedData.consumeOriginal(this.getUUID(), null);
             ModNetworking.sendToPlayer(player, new AfterDeathPacket(spawn));
         }
+        if (player.isAlive() && !Differentiation.locked(player)) {
+            playershells$release(organs, keep ? player.serverLevel() : deathLevel, keep ? player.blockPosition() : deathPos);
+        }
         ci.cancel();
+    }
+
+    @Unique
+    private ListTag playershells$organs() {
+        return this.playershells$body.isEmpty() ? null
+            : this.playershells$getData().getCompound("ChestCavity").getList("Inventory", CompoundTag.TAG_COMPOUND);
+    }
+
+    @Unique
+    private static void playershells$release(@Nullable ListTag organs, ServerLevel level, BlockPos pos) {
+        if (organs == null) return;
+        for (int i = 0; i < organs.size(); i++) {
+            ItemStack stack = ItemStack.of(organs.getCompound(i));
+            if (stack.isEmpty()) continue;
+            ItemEntity drop = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+            drop.setDefaultPickUpDelay();
+            level.addFreshEntity(drop);
+        }
+    }
+
+    @Inject(method = "restoreFrom", at = @At("HEAD"))
+    private void playershells$restoreBody(ServerPlayer old, boolean alive, CallbackInfo ci) {
+        if (!Differentiation.locked(old)) return;
+        if (!alive) ChestOwner.closeViewers(old);
+        CompoundTag data = ((ShellPlayer) old).playershells$getData();
+        if (alive) {
+            this.playershells$body = data.getCompound(Differentiation.KEY).copy();
+            this.playerType = Differentiation.TYPE;
+            this.infLifeShell = false;
+        } else {
+            ListTag organs = data.getCompound("ChestCavity").getList("Inventory", CompoundTag.TAG_COMPOUND);
+            if (old.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) {
+                this.playershells$pendingOrgans = organs;
+            } else {
+                playershells$release(organs, old.serverLevel(), old.blockPosition());
+            }
+        }
+    }
+
+    @Override
+    public void playershells$releasePendingOrgans() {
+        ListTag organs = this.playershells$pendingOrgans;
+        this.playershells$pendingOrgans = null;
+        playershells$release(organs, this.serverLevel(), this.blockPosition());
     }
 
     @Unique
@@ -178,6 +237,7 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
         final BlockState state = chunk.getBlockState(pos);
         final float yaw = state.hasProperty(FACING) ? state.getValue(FACING).toYRot() : 0f;
 
+        ChestOwner.closeViewers(this);
         this.removeAllEffects();
         this.stopRiding();
         this.ejectPassengers();
@@ -333,12 +393,18 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
     public void readAdditionalSaveData(CompoundTag pCompound, CallbackInfo ci) {
         if (pCompound.contains("infLifeShell")) this.infLifeShell = pCompound.getBoolean("infLifeShell");
-        if (pCompound.contains("playerType")) this.playerType = pCompound.getString("playerType");
+        this.playershells$body = pCompound.getCompound(Differentiation.KEY).copy();
+        this.playerType = pCompound.contains("playerType") ? pCompound.getString("playerType") : "default";
+        if (!this.playershells$body.isEmpty()) {
+            this.playerType = Differentiation.TYPE;
+            this.infLifeShell = false;
+        }
     }
 
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
     public void addAdditionalSaveData(CompoundTag pCompound, CallbackInfo ci) {
         pCompound.putBoolean("infLifeShell", this.infLifeShell);
         pCompound.putString("playerType", this.playerType);
+        if (!this.playershells$body.isEmpty()) pCompound.put(Differentiation.KEY, this.playershells$body.copy());
     }
 }

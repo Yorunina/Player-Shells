@@ -14,6 +14,8 @@ public interface ShellPlayer {
 
     CompoundTag playershells$getData();
 
+    void playershells$releasePendingOrgans();
+
     boolean playershells$isInfLifeShell();
 
     void playershells$setInfLifeShell(boolean isInf);

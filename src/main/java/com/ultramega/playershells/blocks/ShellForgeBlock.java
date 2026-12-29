@@ -274,7 +274,7 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
     public void appendHoverText(final ItemStack stack, @Nullable final BlockGetter level, final List<Component> tooltip, final TooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
         if (ShellForgeBlockEntity.livingFlesh() != Items.AIR) {
-            tooltip.add(Component.translatable("tooltip.playershells.shell_forge.create", ShellForgeBlockEntity.FLESH_COST).withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.translatable("tooltip.playershells.shell_forge.create").withStyle(ChatFormatting.GRAY));
         }
     }
 
@@ -282,7 +282,9 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
     public void onRemove(final BlockState state, final Level level, final BlockPos pos, final BlockState newState, final boolean movedByPiston) {
         // TODO: don't drop shell forge when breaking the upper block in creative
         if (!level.isClientSide && !state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof ShellForgeBlockEntity forge) {
-            popResource(level, pos, forge.inventoryHandler.extractItem(0, Integer.MAX_VALUE, false));
+            for (int slot = 0; slot < forge.inventoryHandler.getSlots(); slot++) {
+                popResource(level, pos, forge.inventoryHandler.extractItem(slot, Integer.MAX_VALUE, false));
+            }
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
 

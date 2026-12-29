@@ -4,6 +4,7 @@ import com.ultramega.playershells.blockentities.ShellForgeBlockEntity;
 import com.ultramega.playershells.network.ModNetworking;
 import com.ultramega.playershells.packet.s2c.FinishedSyncPacket;
 import com.ultramega.playershells.storage.ShellSavedData;
+import com.ultramega.playershells.utils.ChestOwner;
 import com.ultramega.playershells.utils.PositionReference;
 import com.ultramega.playershells.utils.ShellPlayer;
 import java.util.UUID;
@@ -164,6 +165,7 @@ public final class Hunt {
         else if (!run.getString("id").equals(hunter.getCompound("ForgeData").getString(RUN))) return deny(player, "recover");
         if (!TYPE.equals(hunter.getString("playerType")) || ShellSavedData.isTrueBody(hunter)) return deny(player, "recover");
         player.closeContainer();
+        ChestOwner.closeViewers(player);
         final CompoundTag home = body.playershells$getData();
         if (!ShellSavedData.isOriginal(owner, home)) return deny(player, "recover");
         run.putLong("pos", source.pos().asLong());
@@ -286,6 +288,7 @@ public final class Hunt {
         final PositionReference destination = homeLanding(level, pos);
         if (destination == null) return deny(player, "blocked");
         final ShellPlayer body = (ShellPlayer) player;
+        ChestOwner.closeViewers(player);
         if (action == Exit.PARK) run.put("parked", body.playershells$getData());
         if (action == Exit.DEATH) run.remove("parked");
         return move(player, level, destination, run, () -> {

@@ -34,6 +34,6 @@ public class ShellBundle {
     public record InventoryEntry(NonNullList<ItemStack> items, NonNullList<ItemStack> armor, NonNullList<ItemStack> offhand) {
     }
 
-    public record StatEntry(float health, int armorValue, int foodLevel, Map<MobEffect, MobEffectInstance> activeEffects) {
+    public record StatEntry(boolean original, float health, int armorValue, int foodLevel, Map<MobEffect, MobEffectInstance> activeEffects) {
     }
 }

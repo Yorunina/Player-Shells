@@ -1,5 +1,6 @@
 package com.ultramega.playershells.gui;
 
+import com.ultramega.playershells.Differentiation;
 import com.ultramega.playershells.entities.ShellEntity;
 import com.ultramega.playershells.storage.ClientShellData;
 import com.ultramega.playershells.storage.ShellState;
@@ -108,10 +109,22 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
         }
 
         pose.pushPose();
-        pose.translate(centerX - (OUTER + 15f) - invWidth / 2f, centerY - invHeight / 2f / 2f, 0f);
+        pose.translate(Math.max(2, centerX - OUTER - 15f - invWidth / 2f), centerY - invHeight / 4f, 0f);
         pose.scale(0.5f, 0.5f, 0.5f);
 
         graphics.blit(INVENTORY_LOCATION, 0, 0, 0, 0, invWidth, invHeight, 256, 256);
+
+        final var font = Minecraft.getInstance().font;
+        shellEntry.shellForgePos().ifPresent(location -> {
+            final ResourceLocation dimension = location.dimension();
+            final Component name = Component.translatableWithFallback("playershells.dimension." + dimension.toLanguageKey(),
+                Component.translatableWithFallback("dimension." + dimension.toLanguageKey(), dimension.getPath()).getString());
+            graphics.drawCenteredString(font, font.plainSubstrByWidth(name.getString(), 126), 97, 14, 0xF1DCB4);
+            graphics.drawCenteredString(font, location.pos().toShortString(), 97, 29, 0xBFD5CE);
+        });
+        if (shellEntry.stats().isPresent() && !shellEntry.stats().get().original()) {
+            graphics.drawCenteredString(font, Component.translatable("gui.playershells.shell_forge.loss"), 97, 45, 0xFFA892);
+        }
 
         for (int i = 0; i < 4; ++i) {
             final ItemStack armorStack = shellEntry.inventory().get().armor().get(4 - (i + 1));
@@ -289,12 +302,18 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
                     activeEffects.put(effectInstance.getEffect(), effectInstance);
                 }
             }
-            final StatEntry statEntry = new StatEntry(shellState.playerData().getFloat("Health"),
+            final boolean original = shellState.playerData().getBoolean("original");
+            final StatEntry statEntry = new StatEntry(original, shellState.playerData().getFloat("Health"),
                 Mth.floor(attributes.getValue(Attributes.ARMOR)),
                 foodData.getFoodLevel(),
                 activeEffects);
 
-            shellEntries.add(new ShellEntry(((Entity) player).getName().getString() + " · " + shellState.shellForgePos().dimension(),
+            final String layout = shellState.playerData().getString(Differentiation.KEY);
+            final Component type = Component.translatable(original ? "gui.playershells.shell_forge.original"
+                : layout.isEmpty() ? "gui.playershells.shell_forge.standard" : "gui.playershells.shell_forge.innate");
+            final String label = layout.isEmpty() ? type.getString() : Component.translatableWithFallback(
+                "playershells.layout." + layout.replace(':', '.'), type.getString()).getString();
+            shellEntries.add(new ShellEntry(label,
                 Optional.of(shellState.shellForgePos()),
                 Optional.of(inventoryEntry), Optional.of(statEntry), Optional.of(shellState.shellUUID()), Optional.empty()));
         }

@@ -98,8 +98,12 @@ public abstract class RadialMenuRenderer<T> {
         for (int i = 0; i < entries.size(); i++) {
             final boolean highlight = this.lastIndexUnderMouse == i;
             final float startAngle = -90F + 360F * (-0.5F + i) / count;
-            RadialMenuRenderer.drawTorus(graphics, startAngle, angleSize, INNER, OUTER + 10f * (this.hoverGrows[i] / 10f),
-                0.3f, 0.3f, 0.3f, highlight ? 0.85F : 0.6F);
+            final float edge = OUTER + this.hoverGrows[i] * 0.5F;
+            final float gap = count > 1 ? 0.8F : 0;
+            drawTorus(graphics, startAngle + gap, angleSize - gap * 2, INNER, edge,
+                0.13f, highlight ? 0.28f : 0.13f, highlight ? 0.27f : 0.14f, highlight ? 0.91f : 0.79f);
+            drawTorus(graphics, startAngle + gap, angleSize - gap * 2, edge, edge + 1.5F,
+                highlight ? 0.51f : 0.69f, highlight ? 0.85f : 0.58f, highlight ? 0.76f : 0.42f, 0.95f);
         }
 
         if (!mc.mouseHandler.isMouseGrabbed()) {
@@ -190,9 +194,9 @@ public abstract class RadialMenuRenderer<T> {
             for (final PositionedText toDraw : textToDraw) {
                 poseStack.pushPose();
                 poseStack.translate(toDraw.x, toDraw.y, 120F);
-                poseStack.scale(0.6F, 0.6F, 0.6F);
+                poseStack.scale(0.8F, 0.8F, 0.8F);
                 final Component text = toDraw.text;
-                graphics.drawString(font, text.getVisualOrderText(), -font.width(text) / 2F, 8, 0xCCFFFFFF, true);
+                graphics.drawString(font, text.getVisualOrderText(), -font.width(text) / 2F, 8, 0xFFF6E6C8, true);
                 poseStack.popPose();
             }
         }

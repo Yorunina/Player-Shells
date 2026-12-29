@@ -1,5 +1,6 @@
 package com.ultramega.playershells.container;
 
+import com.ultramega.playershells.Differentiation;
 import com.ultramega.playershells.blockentities.ShellForgeBlockEntity;
 import com.ultramega.playershells.registry.ModBlocks;
 import com.ultramega.playershells.registry.ModMenuTypes;
@@ -35,7 +36,8 @@ public class ShellForgeContainerMenu extends AbstractContainerMenu {
         this.blockEntity = blockEntity;
         this.access = access;
 
-        this.addSlot(new ShellSlotItemHandler(this.blockEntity.inventoryHandler, 0, 80, 17, this.blockEntity));
+        this.addSlot(new ShellSlotItemHandler(this.blockEntity.inventoryHandler, 0, 20, 25, this.blockEntity));
+        this.addSlot(new ShellSlotItemHandler(this.blockEntity.inventoryHandler, 1, 70, 25, this.blockEntity));
 
         final IItemHandler itemHandler = new InvWrapper(playerInventory);
         for (int i = 0; i < 3; i++) {
@@ -61,29 +63,20 @@ public class ShellForgeContainerMenu extends AbstractContainerMenu {
         ItemStack quickMovedStack = ItemStack.EMPTY;
         final Slot slot = this.slots.get(index);
 
-        if (slot.hasItem()) {
+        if (slot.isActive() && slot.hasItem()) {
             final ItemStack rawStack = slot.getItem();
             quickMovedStack = rawStack.copy();
 
-            if (index == 0) {
-                if (!this.moveItemStackTo(rawStack, 1, 37, true)) {
+            if (index < 2) {
+                if (!this.moveItemStackTo(rawStack, 2, 38, true)) return ItemStack.EMPTY;
+                slot.onQuickCraft(rawStack, quickMovedStack);
+            } else if (rawStack.is(ShellForgeBlockEntity.livingFlesh()) || rawStack.is(Differentiation.CORES)) {
+                final int target = rawStack.is(ShellForgeBlockEntity.livingFlesh()) ? 0 : 1;
+                final Slot input = this.slots.get(target);
+                if (!input.isActive() || !input.mayPlace(rawStack) || !this.moveItemStackTo(rawStack, target, target + 1, false)) {
                     return ItemStack.EMPTY;
                 }
-
-                slot.onQuickCraft(rawStack, quickMovedStack);
-            } else if (index >= 1 && index < 37) {
-                final Slot input = this.slots.get(0);
-                if (!input.isActive() || !input.mayPlace(rawStack) || !this.moveItemStackTo(rawStack, 0, 1, false)) {
-                    if (rawStack.is(ShellForgeBlockEntity.livingFlesh())) return ItemStack.EMPTY;
-                    if (index < 28) {
-                        if (!this.moveItemStackTo(rawStack, 28, 37, false)) {
-                            return ItemStack.EMPTY;
-                        }
-                    } else if (!this.moveItemStackTo(rawStack, 1, 28, false)) {
-                        return ItemStack.EMPTY;
-                    }
-                }
-            } else if (!this.moveItemStackTo(rawStack, 1, 37, false)) {
+            } else if (index < 29 ? !this.moveItemStackTo(rawStack, 29, 38, false) : !this.moveItemStackTo(rawStack, 2, 29, false)) {
                 return ItemStack.EMPTY;
             }
 

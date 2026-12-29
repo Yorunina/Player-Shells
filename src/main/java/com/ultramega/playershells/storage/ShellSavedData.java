@@ -1,5 +1,6 @@
 package com.ultramega.playershells.storage;
 
+import com.ultramega.playershells.Differentiation;
 import com.ultramega.playershells.Hunt;
 import com.ultramega.playershells.blockentities.ShellForgeBlockEntity;
 import com.ultramega.playershells.network.ModNetworking;
@@ -159,7 +160,8 @@ public class ShellSavedData extends SavedData {
         ShellState fallback = null;
 
         for (final ShellState shellState : this.getAll(playerUuid)) {
-            if (isHuntHome(playerUuid, shellState.shellUUID()) || Hunt.TYPE.equals(shellState.playerData().getString("playerType"))) continue;
+            if (shellState.playerData().contains(Differentiation.KEY) || isHuntHome(playerUuid, shellState.shellUUID())
+                || Hunt.TYPE.equals(shellState.playerData().getString("playerType"))) continue;
             if (shellState.shellCreationProgress() == 100) {
                 if (shellState.shellForgePos().dimension().equals(location)) {
                     final double distSqr = playerPos.distSqr(shellState.shellForgePos().pos());
@@ -321,8 +323,12 @@ public class ShellSavedData extends SavedData {
         final ImmutableListMultimap.Builder<UUID, ShellState> visible = ImmutableListMultimap.builder();
         for (ShellState state : getAll(owner)) {
             final CompoundTag preview = new CompoundTag();
+            preview.putBoolean("original", state.trueBodyRef());
             for (String key : java.util.List.of("Inventory", "SelectedItemSlot", "Health", "foodLevel", "Attributes", "ActiveEffects")) {
                 if (state.playerData().contains(key)) preview.put(key, state.playerData().get(key).copy());
+            }
+            if (state.playerData().contains(Differentiation.KEY)) {
+                preview.putString(Differentiation.KEY, state.playerData().getCompound(Differentiation.KEY).getString("layout"));
             }
             visible.put(owner, new ShellState(state.shellUUID(), state.shellForgePos(), preview, state.shellCreationProgress()));
         }
