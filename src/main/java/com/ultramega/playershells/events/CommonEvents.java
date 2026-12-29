@@ -5,11 +5,9 @@ import com.ultramega.playershells.gui.ShellSelectionOverlay;
 import com.ultramega.playershells.storage.ShellSavedData;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -32,13 +30,9 @@ public final class CommonEvents {
 
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) Hunt.onLogin(player);
-    }
-
-    @SubscribeEvent
-    public static void onPlayerJoinLevel(final EntityJoinLevelEvent event) {
-        if (event.getLevel() instanceof ServerLevel serverLevel) {
-            ShellSavedData.getShellData(serverLevel).syncToClient();
+        if (event.getEntity() instanceof ServerPlayer player) {
+            Hunt.onLogin(player);
+            if (!player.hasDisconnected()) ShellSavedData.getShellData(player.serverLevel()).syncToClient(player);
         }
     }
 

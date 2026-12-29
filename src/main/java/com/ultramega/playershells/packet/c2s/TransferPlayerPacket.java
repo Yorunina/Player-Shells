@@ -64,17 +64,11 @@ public record TransferPlayerPacket(PositionReference oldShellForgePos, PositionR
 
         if (newTargetLevel == null || !(newTargetLevel.getBlockEntity(newShellForgePos.pos()) instanceof ShellForgeBlockEntity destination)
             || destination.getShellState() != ShellStates.EXTERMINATE || !player.getUUID().equals(destination.getPlayerUuid())
-            || ShellSavedData.getShellData(newTargetLevel).isHuntHome(player.getUUID(), destination.getShellUuid())) return;
+            || ShellSavedData.getShellData(newTargetLevel).isHuntHome(player.getUUID(), destination.getShellUuid())
+            || ShellSavedData.getShellData(newTargetLevel).get(player.getUUID(), destination.getShellUuid()) == null) return;
         // Prevent vehicle/passenger desync during teleport/body transfer.
         player.stopRiding();
         player.ejectPassengers();
-
-        if (player instanceof ShellPlayer shellPlayer && shellPlayer.playershells$isInfLifeShell()) {
-            final ServerLevel overworld = server.getLevel(Level.OVERWORLD);
-            if (overworld != null) {
-                ShellSavedData.getShellData(overworld).putTrueBodyBackup(player.getUUID(), shellPlayer.playershells$getData());
-            }
-        }
 
         if (oldShellForgePos != null) {
             if (oldTargetLevel != player.level() || player.blockPosition().distSqr(oldShellForgePos.pos()) > 64

@@ -100,13 +100,12 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
         final ShellSavedData savedData = ShellSavedData.getShellData(this.serverLevel());
         final ShellState shellState = savedData.getNearestActive(this.getUUID(), this.level().dimension().location(), this.blockPosition());
         final boolean liveShell = savedData.isLiveShell(this.server, shellState);
-        final CompoundTag backup = liveShell ? null : savedData.getTrueBodyBackup(this.getUUID());
+        final CompoundTag original = liveShell ? null : savedData.getOriginal(this.getUUID(), null);
         final PositionReference spawn = liveShell ? null : overworldSpawn(this.server);
-        if (!liveShell && (backup == null || spawn == null)) {
+        if (!liveShell && (original == null || spawn == null)) {
             return;
         }
 
-        // A shell or true-body backup was found so transfer into it
         this.playershells$sendDeathMessageInChat();
         playershells$prepareDeathTransfer();
         if (!this.isSpectator()) {
@@ -123,7 +122,8 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
             if (this.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) {
                 this.playershells$dropItemsAndExp(spawn);
             }
-            this.playershells$applyData(backup, spawn);
+            this.playershells$applyData(original, spawn);
+            if (this.infLifeShell && this.level().dimension() == Level.OVERWORLD && this.isAlive()) savedData.consumeOriginal(this.getUUID(), null);
             ModNetworking.sendToPlayer(player, new AfterDeathPacket(spawn));
         }
         ci.cancel();
@@ -205,11 +205,6 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
             ForgeEventFactory.firePlayerRespawnEvent(serverPlayer, targetLevel.getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY));
         }
 
-        final ShellSavedData data = ShellSavedData.getShellData(this.serverLevel());
-        if (ShellSavedData.isTrueBody(tag) && !data.getHunt(this.getUUID()).getBoolean("pending")) {
-            data.removeTrueBodyBackup(this.getUUID());
-        }
-
         ModNetworking.sendToPlayer(serverPlayer, new FinishedSyncPacket());
     }
 
@@ -267,12 +262,12 @@ public abstract class MixinServerPlayer extends Player implements ShellPlayer {
         for (int i = 0; i < this.getInventory().getContainerSize(); ++i) {
             final ItemStack stack = this.getInventory().getItem(i);
             if (!stack.isEmpty()) {
-                final ItemEntity itementity = new ItemEntity(this.level(), pos.getX(), pos.getY(), pos.getZ(), stack);
+                final ItemEntity itementity = new ItemEntity(targetLevel, pos.getX(), pos.getY(), pos.getZ(), stack.copy());
                 targetLevel.addFreshEntity(itementity);
             }
         }
 
-        ExperienceOrb.award((ServerLevel) this.level(), pos.getCenter(), this.totalExperience);
+        ExperienceOrb.award(targetLevel, pos.getCenter(), this.totalExperience);
     }
 
     @Unique

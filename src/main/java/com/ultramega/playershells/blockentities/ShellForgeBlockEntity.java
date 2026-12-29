@@ -174,9 +174,17 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
     public void transferPlayerTo(final Player player) {
         //TODO decrease water level, remove mask on client
         if (this.level instanceof ServerLevel serverLevel && player instanceof ShellPlayer shellPlayer) {
-            final ShellState shellState = ShellSavedData.getShellData(serverLevel).get(this.playerUuid, this.shellUuid);
-            if (shellState != null) {
-                shellPlayer.playershells$applyData(shellState.playerData(), shellState.shellForgePos());
+            final ShellSavedData data = ShellSavedData.getShellData(serverLevel);
+            final ShellState shellState = data.get(this.playerUuid, this.shellUuid);
+            if (shellState != null && this.playerUuid.equals(player.getUUID())) {
+                final CompoundTag body = shellState.playerData().copy();
+                final boolean original = shellState.trueBodyRef();
+                body.putUUID("UUID", this.playerUuid);
+                body.putBoolean("infLifeShell", original);
+                shellPlayer.playershells$applyData(body, shellState.shellForgePos());
+                if (player.level() != serverLevel || !player.isAlive() || !this.playerUuid.equals(player.getUUID())
+                    || shellPlayer.playershells$isInfLifeShell() != original) return;
+                if (original) data.consumeOriginal(this.playerUuid, this.shellUuid);
                 this.playerState = PlayerStates.TRANSFERRED;
                 this.exterminateShell();
 

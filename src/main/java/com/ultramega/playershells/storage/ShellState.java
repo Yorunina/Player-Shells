@@ -7,7 +7,15 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 
-public record ShellState(UUID shellUUID, PositionReference shellForgePos, CompoundTag playerData, int shellCreationProgress) {
+public record ShellState(UUID shellUUID, PositionReference shellForgePos, CompoundTag playerData, int shellCreationProgress, boolean trueBodyRef) {
+    public ShellState(UUID shellUUID, PositionReference shellForgePos, CompoundTag playerData, int shellCreationProgress) {
+        this(shellUUID, shellForgePos, playerData, shellCreationProgress, false);
+    }
+
+    public ShellState reference() {
+        return new ShellState(shellUUID, shellForgePos, new CompoundTag(), shellCreationProgress, true);
+    }
+
     private static final String SHELL_UUID_TAG = "shell_uuid";
     private static final String SHELL_FORGE_POS_TAG = "shell_forge_pos";
     private static final String PLAYER_DATA_TAG = "player_data";
@@ -32,7 +40,8 @@ public record ShellState(UUID shellUUID, PositionReference shellForgePos, Compou
         final CompoundTag tag = new CompoundTag();
         tag.putUUID(SHELL_UUID_TAG, this.shellUUID);
         tag.put(SHELL_FORGE_POS_TAG, this.shellForgePos.toNbt());
-        tag.put(PLAYER_DATA_TAG, this.playerData);
+        if (trueBodyRef) tag.putBoolean("true_body_ref", true);
+        else tag.put(PLAYER_DATA_TAG, this.playerData);
         tag.putInt(CREATION_PROGRESS_TAG, this.shellCreationProgress);
         return tag;
     }
@@ -42,6 +51,6 @@ public record ShellState(UUID shellUUID, PositionReference shellForgePos, Compou
         final PositionReference pos = PositionReference.fromNbt(tag.getCompound(SHELL_FORGE_POS_TAG));
         final CompoundTag playerData = tag.getCompound(PLAYER_DATA_TAG);
         final int progress = tag.getInt(CREATION_PROGRESS_TAG);
-        return new ShellState(uuid, pos, playerData, progress);
+        return new ShellState(uuid, pos, playerData, progress, tag.getBoolean("true_body_ref"));
     }
 }

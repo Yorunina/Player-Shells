@@ -280,9 +280,9 @@ public class ShellSelectionOverlay extends RadialMenuRenderer<ShellBundle.ShellE
             final FoodData foodData = new FoodData();
             foodData.readAdditionalSaveData(shellState.playerData());
             final AttributeMap attributes = new AttributeMap(DefaultAttributes.getSupplier(EntityType.PLAYER));
-            attributes.load(shellState.playerData().getList("attributes", ListTag.TAG_COMPOUND));
+            attributes.load(shellState.playerData().getList("Attributes", ListTag.TAG_COMPOUND));
             final Map<MobEffect, MobEffectInstance> activeEffects = Maps.newHashMap();
-            final ListTag effectsTag = shellState.playerData().getList("active_effects", ListTag.TAG_COMPOUND);
+            final ListTag effectsTag = shellState.playerData().getList("ActiveEffects", ListTag.TAG_COMPOUND);
             for (int i = 0; i < effectsTag.size(); ++i) {
                 final MobEffectInstance effectInstance = MobEffectInstance.load(effectsTag.getCompound(i));
                 if (effectInstance != null) {

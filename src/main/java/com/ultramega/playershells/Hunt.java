@@ -4,7 +4,6 @@ import com.ultramega.playershells.blockentities.ShellForgeBlockEntity;
 import com.ultramega.playershells.network.ModNetworking;
 import com.ultramega.playershells.packet.s2c.FinishedSyncPacket;
 import com.ultramega.playershells.storage.ShellSavedData;
-import com.ultramega.playershells.storage.ShellState;
 import com.ultramega.playershells.utils.PositionReference;
 import com.ultramega.playershells.utils.ShellPlayer;
 import java.util.UUID;
@@ -32,7 +31,7 @@ public final class Hunt {
     private static final String RUN = "huntRun";
     private static PositionReference entry;
 
-    private enum Exit { PARK, DEATH }
+    private enum Exit { PARK, DEATH, RECOVER }
 
     private Hunt() {}
 
@@ -111,6 +110,7 @@ public final class Hunt {
         final Level source = player.level();
         final ShellSavedData data = ShellSavedData.getShellData(level);
         final UUID owner = player.getUUID();
+        final CompoundTag previous = data.getHunt(owner);
         boolean arrived = false;
         run.putBoolean("pending", true);
         data.setHunt(owner, run);
@@ -124,10 +124,11 @@ public final class Hunt {
             com.mojang.logging.LogUtils.getLogger().error("Hunt transfer interrupted for {}", owner, ex);
         }
         if (!arrived && player.level() == source) {
+            data.setHunt(owner, previous);
             run.remove("pending");
-            data.setHunt(owner, run.hasUUID("home") || run.contains("parked") ? run : new CompoundTag());
             return deny(player, "cancelled");
         }
+        if (level != player.getServer().overworld() && recover(player, run)) return false;
         return hold(player);
     }
 
@@ -141,9 +142,10 @@ public final class Hunt {
         final ServerLevel level = player.serverLevel();
         final ShellSavedData data = ShellSavedData.getShellData(level);
         final UUID owner = player.getUUID();
-        final CompoundTag run = data.getHunt(owner);
+        final CompoundTag run = data.getHunt(owner).copy();
         if (level.dimension() != Level.OVERWORLD || !source.dimension().equals(Level.OVERWORLD.location())
-            || !body.playershells$isInfLifeShell() || !player.isAlive() || player.blockPosition().distSqr(source.pos()) > 64) {
+            || !body.playershells$isInfLifeShell() || data.hasStoredOriginal(owner)
+            || !player.isAlive() || player.blockPosition().distSqr(source.pos()) > 64) {
             return deny(player, "original");
         }
         if ((!run.isEmpty() && (!run.contains("parked") || run.getBoolean("pending")))
@@ -163,12 +165,12 @@ public final class Hunt {
         if (!TYPE.equals(hunter.getString("playerType")) || ShellSavedData.isTrueBody(hunter)) return deny(player, "recover");
         player.closeContainer();
         final CompoundTag home = body.playershells$getData();
+        if (!ShellSavedData.isOriginal(owner, home)) return deny(player, "recover");
+        run.putLong("pos", source.pos().asLong());
         return move(player, hunt, target, run, () -> {
-            if (from.isRemoved() || from.getShellState() != CREATE) return false;
-            data.putTrueBodyBackup(owner, home);
+            if (from.isRemoved() || from.getShellState() != CREATE || data.hasStoredOriginal(owner)) return false;
             from.createShellByData(owner, home);
             run.putUUID("home", from.getShellUuid());
-            run.putLong("pos", source.pos().asLong());
             hunter.putUUID("UUID", owner);
             body.playershells$applyData(hunter, target);
             if (!isHunter(player) || body.playershells$isInfLifeShell() || player.level() != hunt || !owner.equals(player.getUUID())
@@ -233,7 +235,7 @@ public final class Hunt {
         }
         if (player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()
             || !player.inventoryMenu.getCraftSlots().isEmpty()) return deny(player, "items");
-        return returnHome(player, run, Exit.PARK);
+        return returnHome(player, run.copy(), Exit.PARK);
     }
 
     public static void die(ServerPlayer player) {
@@ -248,7 +250,7 @@ public final class Hunt {
     }
 
     private static void restoreAfterDeath(ServerPlayer player, CompoundTag run) {
-        if (!returnHome(player, run, Exit.DEATH) && !run.getBoolean("pending")) hold(player);
+        if (!returnHome(player, run.copy(), Exit.DEATH) && !player.hasDisconnected()) hold(player);
     }
 
     private static boolean sameHome(ServerLevel level, ShellForgeBlockEntity home, UUID owner, CompoundTag run) {
@@ -258,54 +260,77 @@ public final class Hunt {
             && home.getShellState() == ShellForgeBlockEntity.ShellStates.EXTERMINATE;
     }
 
+    @Nullable
+    private static PositionReference homeLanding(ServerLevel level, BlockPos pos) {
+        final PositionReference nearby = landing(level, pos);
+        if (nearby != null) return nearby;
+        for (BlockPos column : BlockPos.spiralAround(level.getSharedSpawnPos(), 8, Direction.EAST, Direction.SOUTH)) {
+            if (!level.getWorldBorder().isWithinBounds(column)) continue;
+            final BlockPos surface = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
+            final PositionReference target = landing(level, surface);
+            if (target != null) return target;
+        }
+        return null;
+    }
+
     private static boolean returnHome(ServerPlayer player, CompoundTag run, Exit action) {
         final ServerLevel level = player.getServer().overworld();
         final ShellSavedData data = ShellSavedData.getShellData(level);
         final UUID owner = player.getUUID();
-        final boolean dead = action == Exit.DEATH;
-        if (!run.hasUUID("home") || run.getBoolean("pending")) return deny(player, "recover");
+        if (!run.hasUUID("home") || !run.contains("pos") || run.getString("id").isEmpty()) return deny(player, "recover");
         final BlockPos pos = BlockPos.of(run.getLong("pos"));
+        final UUID shell = run.getUUID("home");
         final ShellForgeBlockEntity home = forge(level, pos);
-        final ShellState state = data.get(owner, run.getUUID("home"));
-        final boolean live = sameHome(level, home, owner, run) && state != null && state.shellForgePos().pos().equals(pos)
-            && state.shellForgePos().dimension().equals(Level.OVERWORLD.location());
-        if (!live && (!dead || home != null)) return deny(player, "recover");
-        final CompoundTag original = live ? state.playerData().copy() : data.getTrueBodyBackup(owner);
-        if (original == null || !original.getBoolean("infLifeShell")) return deny(player, "recover");
-        PositionReference target = landing(level, pos);
-        if (target == null && dead) {
-            final BlockPos spawn = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, level.getSharedSpawnPos());
-            target = landing(level, spawn);
-        }
-        if (target == null) return deny(player, "blocked");
+        final CompoundTag original = data.getOriginal(owner, shell);
+        if (original == null) return deny(player, "recover");
+        final PositionReference destination = homeLanding(level, pos);
+        if (destination == null) return deny(player, "blocked");
         final ShellPlayer body = (ShellPlayer) player;
-        final CompoundTag parked = action == Exit.PARK ? body.playershells$getData() : null;
-        final PositionReference destination = target;
+        if (action == Exit.PARK) run.put("parked", body.playershells$getData());
+        if (action == Exit.DEATH) run.remove("parked");
         return move(player, level, destination, run, () -> {
-            if (live && !sameHome(level, home, owner, run)) return false;
             body.playershells$applyData(original, destination);
-            if (!body.playershells$isInfLifeShell()) return false;
+            if (!body.playershells$isInfLifeShell() || isHunter(player) || !player.isAlive()) return false;
             if (!owner.equals(player.getUUID()) || player.level() != level || !destination.pos().equals(player.blockPosition())) return false;
-            if (live ? !sameHome(level, home, owner, run) : level.getBlockEntity(pos) != null) return false;
             player.getPersistentData().remove(RUN);
+            if (sameHome(level, home, owner, run)) home.exterminateShell();
+            data.removeShell(owner, shell);
             run.remove("home");
-            if (live) home.exterminateShell();
-            else data.validateShellData(level);
-            data.removeTrueBodyBackup(owner);
-            if (action == Exit.PARK) {
-                run.remove("pending");
-                run.put("parked", parked);
-            }
-            data.setHunt(owner, action == Exit.PARK ? run : new CompoundTag());
+            run.remove("pending");
+            data.setHunt(owner, run.contains("parked") ? run : new CompoundTag());
+            data.consumeOriginal(owner, shell);
             return true;
         });
+    }
+
+    private static boolean recover(ServerPlayer player, CompoundTag pending) {
+        final CompoundTag run = pending.copy();
+        final ShellPlayer body = (ShellPlayer) player;
+        if (run.hasUUID("home")) {
+            if (isHunter(player) && !currentRun(player).isEmpty() && !currentRun(player).equals(run.getString("id"))) return false;
+            if (!isHunter(player) && !body.playershells$isInfLifeShell()) return false;
+            return returnHome(player, run, run.getBoolean("dead") ? Exit.DEATH : Exit.RECOVER);
+        }
+        if (!body.playershells$isInfLifeShell() || isHunter(player) || run.getBoolean("dead")) return false;
+        final ServerLevel level = player.getServer().overworld();
+        if (inHunt(player.level().dimension())) {
+            final BlockPos pos = run.contains("pos") ? BlockPos.of(run.getLong("pos")) : level.getSharedSpawnPos();
+            final PositionReference destination = homeLanding(level, pos);
+            if (destination == null) return false;
+            body.playershells$travelTo(level, destination);
+        }
+        if (player.level() != level) return false;
+        run.remove("pending");
+        ShellSavedData.getShellData(level).setHunt(player.getUUID(), run.contains("parked") ? run : new CompoundTag());
+        ModNetworking.sendToPlayer(player, new FinishedSyncPacket());
+        return true;
     }
 
     public static void onLogin(ServerPlayer player) {
         finishExit(player);
         final CompoundTag run = ShellSavedData.getShellData(player.serverLevel()).getHunt(player.getUUID());
         if (run.getBoolean("pending")) {
-            hold(player);
+            if (!recover(player, run) && !player.hasDisconnected()) hold(player);
             return;
         }
         if (run.getBoolean("dead") && isHunter(player)) {
