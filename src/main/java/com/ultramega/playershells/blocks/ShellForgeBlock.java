@@ -15,17 +15,23 @@ import com.ultramega.playershells.storage.ShellSavedData;
 import com.ultramega.playershells.utils.CameraHandler;
 import com.ultramega.playershells.utils.PositionReference;
 
+import java.util.List;
 import javax.annotation.Nullable;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -265,8 +271,19 @@ public class ShellForgeBlock extends AbstractMultiblockBlock implements EntityBl
     }
 
     @Override
+    public void appendHoverText(final ItemStack stack, @Nullable final BlockGetter level, final List<Component> tooltip, final TooltipFlag flag) {
+        super.appendHoverText(stack, level, tooltip, flag);
+        if (ShellForgeBlockEntity.livingFlesh() != Items.AIR) {
+            tooltip.add(Component.translatable("tooltip.playershells.shell_forge.create", ShellForgeBlockEntity.FLESH_COST).withStyle(ChatFormatting.GRAY));
+        }
+    }
+
+    @Override
     public void onRemove(final BlockState state, final Level level, final BlockPos pos, final BlockState newState, final boolean movedByPiston) {
         // TODO: don't drop shell forge when breaking the upper block in creative
+        if (!level.isClientSide && !state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof ShellForgeBlockEntity forge) {
+            popResource(level, pos, forge.inventoryHandler.extractItem(0, Integer.MAX_VALUE, false));
+        }
         super.onRemove(state, level, pos, newState, movedByPiston);
 
         if (level instanceof ServerLevel serverLevel) {

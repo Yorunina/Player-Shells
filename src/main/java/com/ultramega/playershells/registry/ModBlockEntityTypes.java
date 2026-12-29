@@ -1,6 +1,5 @@
 package com.ultramega.playershells.registry;
 
-import com.ultramega.playershells.blockentities.CentrifugeBlockEntity;
 import com.ultramega.playershells.blockentities.ShellForgeBlockEntity;
 
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -15,9 +14,6 @@ public final class ModBlockEntityTypes {
 
     public static final RegistryObject<BlockEntityType<ShellForgeBlockEntity>> SHELL_FORGE = BLOCK_ENTITY_TYPES.register("shell_forge", () -> BlockEntityType.Builder
         .of(ShellForgeBlockEntity::new, ModBlocks.SHELL_FORGE.get())
-        .build(null));
-    public static final RegistryObject<BlockEntityType<CentrifugeBlockEntity>> CENTRIFUGE = BLOCK_ENTITY_TYPES.register("centrifuge", () -> BlockEntityType.Builder
-        .of(CentrifugeBlockEntity::new, ModBlocks.CENTRIFUGE.get())
         .build(null));
 
     private ModBlockEntityTypes() {

@@ -1,5 +1,6 @@
 package com.ultramega.playershells.gui;
 
+import com.ultramega.playershells.blockentities.ShellForgeBlockEntity;
 import com.ultramega.playershells.blockentities.ShellForgeBlockEntity.ShellStates;
 import com.ultramega.playershells.container.ShellForgeContainerMenu;
 import com.ultramega.playershells.gui.widgets.ProgressBarWidget;
@@ -48,6 +49,12 @@ public class ShellForgeScreen extends AbstractContainerScreen<ShellForgeContaine
         super.init();
 
         this.shellButton = new ShellButton(this.leftPos + (this.imageWidth - 80) / 2, this.topPos + 55, 80, 16, (button) -> {
+            if (this.menu.getBlockEntity().getShellState() == ShellStates.CREATE) {
+                if (this.minecraft.gameMode != null) {
+                    this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, ShellForgeContainerMenu.CREATE_FROM_FLESH);
+                }
+                return;
+            }
             if (this.getMenu().getBlockEntity().getShellState() == ShellStates.EXTERMINATE && this.getMenu().getBlockEntity().getLevel() != null) {
                 SoundHandler.startBlockSound(ModSoundEvents.FLAMETHROWER.get(), SoundSource.BLOCKS, 1.5F, 1.0F,
                     this.getMenu().getBlockEntity().getLevel().random, this.getMenu().getBlockEntity().getBlockPos());
@@ -91,6 +98,10 @@ public class ShellForgeScreen extends AbstractContainerScreen<ShellForgeContaine
         graphics.blit(BACKGROUND, this.leftPos, this.topPos, 0, 0, this.getXSize(), this.getYSize());
         if (this.getMenu().getBlockEntity().getShellState() == ShellStates.CREATE) {
             graphics.blit(SLOT_SPRITE, this.leftPos + 79, this.topPos + 16, 0, 0, 18, 18, 18, 18);
+            final Component hint = Component.translatable("gui.playershells.shell_forge.flesh_cost",
+                this.menu.getSlot(0).getItem().getCount(), ShellForgeBlockEntity.FLESH_COST);
+            graphics.drawString(this.font, hint, this.leftPos + (this.imageWidth - this.font.width(hint)) / 2, this.topPos + 39,
+                this.menu.getBlockEntity().canCreateShell() ? 0x205C36 : 0x404040, false);
         }
 
         final PoseStack poseStack = graphics.pose();

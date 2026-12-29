@@ -7,16 +7,13 @@ import com.ultramega.playershells.blocks.ShellForgeBlock.BoolProperty;
 import com.ultramega.playershells.container.ShellForgeContainerMenu;
 import com.ultramega.playershells.registry.ModBlockEntityTypes;
 import com.ultramega.playershells.registry.ModBlocks;
-import com.ultramega.playershells.registry.ModItems;
 import com.ultramega.playershells.registry.ModSoundEvents;
 import com.ultramega.playershells.storage.ShellSavedData;
 import com.ultramega.playershells.storage.ShellState;
-import com.ultramega.playershells.utils.OwnerData;
 import com.ultramega.playershells.utils.PositionReference;
 import com.ultramega.playershells.utils.ShellPlayer;
 import com.ultramega.playershells.utils.SoundHandler;
 
-import java.util.Objects;
 import java.util.UUID;
 import javax.annotation.Nullable;
 
@@ -24,9 +21,11 @@ import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.MenuProvider;
@@ -35,6 +34,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -61,9 +61,21 @@ import static com.ultramega.playershells.utils.MathUtils.hasPlayerInside;
 import static com.ultramega.playershells.utils.MathUtils.isPlayerInFront;
 
 public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, Nameable {
+    public static final int FLESH_COST = 8;
+    private static final ResourceLocation LIVING_FLESH = new ResourceLocation("biomancy", "living_flesh");
     private static final float OPEN_SPEED = 0.12f;
 
     public final ItemStackHandler inventoryHandler = new ItemStackHandler(1) {
+        @Override
+        public boolean isItemValid(final int slot, final ItemStack stack) {
+            return !gateway && shellState == ShellStates.CREATE && !stack.isEmpty() && stack.is(livingFlesh());
+        }
+
+        @Override
+        public int getSlotLimit(final int slot) {
+            return FLESH_COST;
+        }
+
         @Override
         public void onContentsChanged(final int slot) {
             ShellForgeBlockEntity.super.setChanged();
@@ -207,24 +219,30 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
         this.setChanged();
     }
 
-    public void createShell() {
-        if (!this.canCreateShell()) {
-            return;
-        }
+    public static Item livingFlesh() {
+        return BuiltInRegistries.ITEM.get(LIVING_FLESH);
+    }
 
-        final OwnerData ownerData = OwnerData.getFromStack(this.inventoryHandler.getStackInSlot(0));
-        final UUID playerUUID = Objects.requireNonNull(ownerData, "OwnerData must exist when canCreateShell() is true").playerUUID();
+    public boolean canCreateShell() {
+        final ItemStack input = this.inventoryHandler.getStackInSlot(0);
+        return this.inventoryHandler.isItemValid(0, input) && input.getCount() == FLESH_COST;
+    }
 
-        this.inventoryHandler.extractItem(0, 64, false);
-        this.setPlayerUuid(playerUUID);
+    public boolean createFromFlesh(final Player player) {
+        if (!(this.level instanceof ServerLevel level) || !this.canCreateShell()) return false;
+
+        final CompoundTag body = this.createFreshPlayerData(level);
+        this.inventoryHandler.extractItem(0, FLESH_COST, false);
+        this.setPlayerUuid(player.getUUID());
         this.shellState = ShellStates.CREATING;
-        if (this.level instanceof ServerLevel serverLevel) {
-            this.shellUuid = UUID.randomUUID();
-            ShellSavedData.getShellData(serverLevel).add(this.playerUuid, new ShellState(
-                this.shellUuid, new PositionReference(this.getBlockPos(), this.getBlockState().getValue(FACING), this.level.dimension().location()),
-                this.createFreshPlayerData(serverLevel), 0));
-        }
+        this.shellPercentage = 0;
+        this.shellPercentageCooldownTick = 0;
+        this.shellUuid = UUID.randomUUID();
+        ShellSavedData.getShellData(level).add(this.playerUuid, new ShellState(
+            this.shellUuid, new PositionReference(this.getBlockPos(), this.getBlockState().getValue(FACING), level.dimension().location()),
+            body, 0));
         this.setChanged();
+        return true;
     }
 
     public void createShellByUUID(final UUID playerUUID) {
@@ -271,20 +289,6 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
             .saveWithoutId(new CompoundTag());
     }
 
-    public boolean canCreateShell() {
-        final ItemStack stack = this.inventoryHandler.getStackInSlot(0);
-        if (stack.isEmpty() || !stack.is(ModItems.DNA.get()) || OwnerData.getFromStack(stack) == null) {
-            return false;
-        }
-
-        final boolean canExtractStack = this.inventoryHandler.extractItem(0, 64, true).getCount() >= 64;
-        if (!canExtractStack) {
-            return false;
-        }
-
-        return true;
-    }
-
     private void updatePlayerStateAndOpened(final BlockState state, final BlockPos pos) {
         if (this.level == null) {
             return;
@@ -305,9 +309,7 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
     }
 
     public void shellButtonPressed(final Player player) {
-        if (this.shellState == ShellStates.CREATE) {
-            this.createShell();
-        } else if (this.shellState == ShellStates.EXTERMINATE) {
+        if (this.shellState == ShellStates.EXTERMINATE) {
             if (!player.getUUID().equals(this.playerUuid)
                 || this.level instanceof ServerLevel server && ShellSavedData.getShellData(server).isHuntHome(this.playerUuid, this.shellUuid)) {
                 return;

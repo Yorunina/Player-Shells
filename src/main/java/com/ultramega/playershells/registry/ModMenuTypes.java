@@ -1,6 +1,5 @@
 package com.ultramega.playershells.registry;
 
-import com.ultramega.playershells.container.CentrifugeContainerMenu;
 import com.ultramega.playershells.container.ShellForgeContainerMenu;
 
 import net.minecraft.world.inventory.MenuType;
@@ -16,8 +15,6 @@ public final class ModMenuTypes {
 
     public static final RegistryObject<MenuType<ShellForgeContainerMenu>> SHELL_FORGE = MENU_TYPES.register("shell_forge", () ->
         IForgeMenuType.create(ShellForgeContainerMenu::new));
-    public static final RegistryObject<MenuType<CentrifugeContainerMenu>> CENTRIFUGE = MENU_TYPES.register("centrifuge", () ->
-        IForgeMenuType.create(CentrifugeContainerMenu::new));
 
     private ModMenuTypes() {
     }

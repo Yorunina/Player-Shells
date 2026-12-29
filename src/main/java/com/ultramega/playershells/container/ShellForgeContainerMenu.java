@@ -19,6 +19,7 @@ import net.minecraftforge.items.SlotItemHandler;
 import net.minecraftforge.items.wrapper.InvWrapper;
 
 public class ShellForgeContainerMenu extends AbstractContainerMenu {
+    public static final int CREATE_FROM_FLESH = 0;
     private final ShellForgeBlockEntity blockEntity;
     private final ContainerLevelAccess access;
 
@@ -49,6 +50,13 @@ public class ShellForgeContainerMenu extends AbstractContainerMenu {
     }
 
     @Override
+    public boolean clickMenuButton(final Player player, final int id) {
+        return id == CREATE_FROM_FLESH && player.containerMenu == this && !player.isSpectator() && this.stillValid(player)
+            && player.level().getBlockEntity(this.blockEntity.getBlockPos()) == this.blockEntity
+            && this.blockEntity.createFromFlesh(player);
+    }
+
+    @Override
     public ItemStack quickMoveStack(final Player player, final int index) {
         ItemStack quickMovedStack = ItemStack.EMPTY;
         final Slot slot = this.slots.get(index);
@@ -58,13 +66,15 @@ public class ShellForgeContainerMenu extends AbstractContainerMenu {
             quickMovedStack = rawStack.copy();
 
             if (index == 0) {
-                if (!this.moveItemStackTo(rawStack, 1, 36, true)) {
+                if (!this.moveItemStackTo(rawStack, 1, 37, true)) {
                     return ItemStack.EMPTY;
                 }
 
                 slot.onQuickCraft(rawStack, quickMovedStack);
             } else if (index >= 1 && index < 37) {
-                if (!this.moveItemStackTo(rawStack, 0, 1, false)) {
+                final Slot input = this.slots.get(0);
+                if (!input.isActive() || !input.mayPlace(rawStack) || !this.moveItemStackTo(rawStack, 0, 1, false)) {
+                    if (rawStack.is(ShellForgeBlockEntity.livingFlesh())) return ItemStack.EMPTY;
                     if (index < 28) {
                         if (!this.moveItemStackTo(rawStack, 28, 37, false)) {
                             return ItemStack.EMPTY;

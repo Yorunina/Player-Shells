@@ -1,12 +1,9 @@
 package com.ultramega.playershells.events;
 
 import com.ultramega.playershells.blockentities.renderer.ShellForgeBlockEntityRenderer;
-import com.ultramega.playershells.gui.CentrifugeScreen;
 import com.ultramega.playershells.gui.ShellForgeScreen;
 import com.ultramega.playershells.gui.ShellSelectionOverlay;
-import com.ultramega.playershells.gui.layer.BloodLayer;
 import com.ultramega.playershells.registry.ModBlockEntityTypes;
-import com.ultramega.playershells.registry.ModItems;
 import com.ultramega.playershells.registry.ModMenuTypes;
 import com.ultramega.playershells.registry.ModRenderTypes;
 
@@ -15,7 +12,6 @@ import java.io.IOException;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
@@ -28,7 +24,6 @@ import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 import static com.ultramega.playershells.PlayerShells.MODID;
-import static com.ultramega.playershells.items.SyringeItem.MAX_EXTRACT_DURATION;
 
 @EventBusSubscriber(modid = MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class ClientEvents {
@@ -43,26 +38,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onClientSetup(final FMLClientSetupEvent event) {
-        event.enqueueWork(() -> {
-            ItemProperties.register(
-                ModItems.EMPTY_SYRINGE.get(),
-                new ResourceLocation(MODID, "extracting"),
-                (stack, level, player, seed) -> player != null && player.isUsingItem() && player.getUseItem() == stack ? 1.0F : 0.0F
-            );
-            ItemProperties.register(
-                ModItems.EMPTY_SYRINGE.get(),
-                new ResourceLocation(MODID, "extracting_progress"),
-                (stack, level, player, seed) -> {
-                    if (player == null) {
-                        return 0.0F;
-                    }
-                    return player.getUseItem() != stack ? 0.0F : (float) (stack.getUseDuration() - player.getUseItemRemainingTicks()) / MAX_EXTRACT_DURATION;
-                }
-            );
-
-            MenuScreens.register(ModMenuTypes.SHELL_FORGE.get(), ShellForgeScreen::new);
-            MenuScreens.register(ModMenuTypes.CENTRIFUGE.get(), CentrifugeScreen::new);
-        });
+        event.enqueueWork(() -> MenuScreens.register(ModMenuTypes.SHELL_FORGE.get(), ShellForgeScreen::new));
     }
 
     @SubscribeEvent
@@ -80,7 +56,6 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void registerGuiOverlays(final RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("shells_selection", ShellSelectionOverlay.INSTANCE);
-        event.registerAboveAll("blood", new BloodLayer());
     }
 
     @SubscribeEvent

@@ -1,6 +1,5 @@
 {
   "values": [
-    "playershells:shell_forge",
-    "playershells:centrifuge"
+    "playershells:shell_forge"
   ]
 }
