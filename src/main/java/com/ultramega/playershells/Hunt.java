@@ -13,16 +13,19 @@ import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.AABB;
 
 import static com.ultramega.playershells.blockentities.ShellForgeBlockEntity.ShellStates.CREATE;
 import static com.ultramega.playershells.utils.MathUtils.findTargetLevel;
@@ -30,6 +33,7 @@ import static com.ultramega.playershells.utils.MathUtils.findTargetLevel;
 public final class Hunt {
     public static final String TYPE = "rogue_hunt";
     private static final String RUN = "huntRun";
+    private static final TagKey<Item> HUNT_EXIT_KEYS = TagKey.create(Registries.ITEM, new ResourceLocation(PlayerShells.MODID, "hunt_exit_keys"));
     private static PositionReference entry;
 
     private enum Exit { PARK, DEATH, RECOVER }
@@ -55,10 +59,7 @@ public final class Hunt {
     public static boolean canTravel(ServerPlayer player, ResourceKey<Level> to) {
         final ResourceKey<Level> from = player.level().dimension();
         if (from == to || ((ShellPlayer) player).playershells$allowsTravel(to)) return true;
-        if (inHunt(to)) return false;
-        if (!inHunt(from)) return !isHunter(player);
-        final CompoundTag run = ShellSavedData.getShellData(player.serverLevel()).getHunt(player.getUUID());
-        return exitBlock(player, run) == null;
+        return !inHunt(to) && !inHunt(from) && !isHunter(player);
     }
 
     public static boolean restricted(PositionReference pos) {
@@ -74,11 +75,8 @@ public final class Hunt {
     }
 
     private static boolean active(ServerPlayer player, CompoundTag run) {
-        return inHunt(player.level().dimension()) && sameRun(player, run);
-    }
-
-    private static boolean sameRun(ServerPlayer player, CompoundTag run) {
-        return isHunter(player) && !((ShellPlayer) player).playershells$isInfLifeShell() && player.isAlive()
+        return inHunt(player.level().dimension()) && isHunter(player)
+            && !((ShellPlayer) player).playershells$isInfLifeShell() && player.isAlive()
             && run.hasUUID("home") && !run.getBoolean("dead") && !run.getBoolean("pending")
             && !run.getString("id").isEmpty() && run.getString("id").equals(currentRun(player));
     }
@@ -186,55 +184,31 @@ public final class Hunt {
         });
     }
 
-    static void qualify(ServerPlayer player, String runId) {
-        final ShellSavedData data = ShellSavedData.getShellData(player.serverLevel());
-        final CompoundTag run = data.getHunt(player.getUUID());
-        if (!active(player, run) || !run.getString("id").equals(runId) || run.getBoolean("qualified")) return;
-        run.putBoolean("qualified", true);
-        data.setHunt(player.getUUID(), run);
-    }
-
-    public static void signalGateway(ServerLevel level, BlockPos pos) {
-        if (!isGateway(level, pos)) return;
-        for (final ServerPlayer player : level.getEntitiesOfClass(ServerPlayer.class, new AABB(pos).inflate(24))) {
-            if (exitBlock(player, ShellSavedData.getShellData(level).getHunt(player.getUUID())) != null) continue;
-            level.sendParticles(player, ParticleTypes.END_ROD, false, pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5,
-                6, 0.44, 0.65, 0.44, 0.015);
-        }
-    }
-
-    @Nullable
-    private static String exitBlock(ServerPlayer player, CompoundTag run) {
-        if (!sameRun(player, run) || !run.getBoolean("qualified") || HuntTrial.busy(player)) return "locked";
-        return null;
-    }
-
-    public static void finishExit(ServerPlayer player) {
-        if (!isHunter(player) || inHunt(player.level().dimension())) return;
-        final ShellSavedData data = ShellSavedData.getShellData(player.serverLevel());
-        if (exitBlock(player, data.getHunt(player.getUUID())) != null) return;
+    private static void completeExit(ServerPlayer player, ShellSavedData data) {
         ((ShellPlayer) player).playershells$setPlayerType("default");
         player.setGameMode(GameType.SURVIVAL);
         player.getPersistentData().remove(RUN);
         data.setHunt(player.getUUID(), new CompoundTag());
     }
 
-    public static boolean leave(ServerPlayer player, boolean extract) {
+    public static boolean leave(ServerPlayer player, boolean sneaking) {
         final CompoundTag run = ShellSavedData.getShellData(player.serverLevel()).getHunt(player.getUUID());
         if (!active(player, run) || player.blockPosition().distSqr(entry.pos()) > 36) return deny(player, "recover");
         final ShellForgeBlockEntity gate = forge(player.serverLevel(), entry.pos());
         if (gate == null || !gate.isGateway() || gate.getShellState() != CREATE) return deny(player, "no_gateway");
         if (HuntTrial.busy(player)) return deny(player, "locked");
-        if (extract) {
-            final String reason = exitBlock(player, run);
-            if (reason != null) return deny(player, reason);
+        final ItemStack held = player.getMainHandItem();
+        if (held.is(HUNT_EXIT_KEYS)) {
             final ServerLevel level = player.getServer().overworld();
             final PositionReference target = landing(level, BlockPos.of(run.getLong("pos")));
             if (target == null) return deny(player, "blocked");
-            final BlockPos pos = target.pos();
-            player.teleportTo(level, pos.getX() + 0.5, pos.getY() + 0.0625, pos.getZ() + 0.5, target.facing().toYRot(), 0);
-            return player.level() == level || deny(player, "cancelled");
+            ((ShellPlayer) player).playershells$travelTo(level, target);
+            if (player.level() != level) return deny(player, "cancelled");
+            held.shrink(1);
+            completeExit(player, ShellSavedData.getShellData(level));
+            return true;
         }
+        if (sneaking) return deny(player, "key_required");
         if (player.containerMenu != player.inventoryMenu || !player.containerMenu.getCarried().isEmpty()
             || !player.inventoryMenu.getCraftSlots().isEmpty()) return deny(player, "items");
         return returnHome(player, run.copy(), Exit.PARK);
@@ -244,7 +218,6 @@ public final class Hunt {
         final ShellSavedData data = ShellSavedData.getShellData(player.serverLevel());
         final CompoundTag run = data.getHunt(player.getUUID());
         run.putBoolean("dead", true);
-        run.remove("qualified");
         HuntTrial.abandon(player);
         data.setHunt(player.getUUID(), run);
         player.closeContainer();
@@ -330,7 +303,6 @@ public final class Hunt {
     }
 
     public static void onLogin(ServerPlayer player) {
-        finishExit(player);
         final CompoundTag run = ShellSavedData.getShellData(player.serverLevel()).getHunt(player.getUUID());
         if (run.getBoolean("pending")) {
             if (!recover(player, run) && !player.hasDisconnected()) hold(player);

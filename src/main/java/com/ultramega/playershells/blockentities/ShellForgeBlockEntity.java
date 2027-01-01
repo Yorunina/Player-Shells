@@ -2,7 +2,6 @@ package com.ultramega.playershells.blockentities;
 
 import com.ultramega.playershells.Differentiation;
 import com.ultramega.playershells.Config;
-import com.ultramega.playershells.Hunt;
 import com.ultramega.playershells.blocks.AbstractMultiblockBlock;
 import com.ultramega.playershells.blocks.ShellForgeBlock.BoolProperty;
 import com.ultramega.playershells.container.ShellForgeContainerMenu;
@@ -104,9 +103,6 @@ public class ShellForgeBlockEntity extends BlockEntity implements MenuProvider, 
     }
 
     public static void serverTick(final Level level, final BlockPos pos, final BlockState state, final ShellForgeBlockEntity blockEntity) {
-        if (blockEntity.gateway && level.getGameTime() % 10 == 0 && level instanceof ServerLevel server) {
-            Hunt.signalGateway(server, pos);
-        }
         blockEntity.updatePlayerStateAndOpened(state, pos);
 
         // Decay/Exterminating shell stuff

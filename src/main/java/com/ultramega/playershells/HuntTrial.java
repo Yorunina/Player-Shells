@@ -1,15 +1,16 @@
 package com.ultramega.playershells;
 
-import com.ultramega.playershells.storage.ShellSavedData;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,7 +31,6 @@ import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
 @EventBusSubscriber
 public final class HuntTrial {
     private static final Map<UUID, HuntTrial> active = new HashMap<>();
-    private static final String DOCK = "ribcage:hunt_dock";
     private static final String MOB = "playershells.huntTrialMob";
     private static final int RIFT_SPAWN_RADIUS = 7, MEDIUM_GATE_WIDTH = 4;
     private static final double SPAWN_HALF_EXTENT = RIFT_SPAWN_RADIUS + MEDIUM_GATE_WIDTH / 2.0;
@@ -84,7 +84,6 @@ public final class HuntTrial {
                                 Function<CompoundTag, Entity> spawn) {
         if (!Hunt.isActive(player) || busy(player) || player.blockPosition().distSqr(station) > 25
             || fee.isEmpty() || !player.getMainHandItem().is(fee.getItem()) || !player.level().isEmptyBlock(station.above())) return false;
-        if (DOCK.equals(id) && ShellSavedData.getShellData(player.serverLevel()).getHunt(player.getUUID()).getBoolean("qualified")) return false;
         final HuntTrial trial = reserve(player, id, station, reward);
         if (trial == null) return false;
         boolean placed = false;
@@ -97,11 +96,15 @@ public final class HuntTrial {
         }
     }
 
-    public static boolean encounter(ServerPlayer player, String id, ItemStack necklace, ItemStack reward,
-                                    BiFunction<CompoundTag, BlockPos, Entity> spawn) {
-        if (!id.startsWith("ribcage:hunt_rift_") || necklace.isEmpty() || reward.isEmpty()) return false;
-        final HuntTide tide = HuntField.tide(necklace);
-        if (tide.next() == 0 || busy(player) || !Hunt.isActive(player)
+    public static long nextGate(ItemStack necklace, boolean finalOnly) {
+        return HuntField.tide(necklace).nextGate(finalOnly);
+    }
+
+    public static boolean encounter(ServerPlayer player, String id, ItemStack necklace, boolean finalOnly,
+                                    Supplier<ItemStack> prize, BiFunction<CompoundTag, BlockPos, Entity> spawn) {
+        if (!id.startsWith("ribcage:hunt_rift_") || necklace.isEmpty()) return false;
+        final long node = nextGate(necklace, finalOnly);
+        if (node == 0 || busy(player) || !Hunt.isActive(player)
             || HuntField.safe(player) || HuntField.nearGate(player)) return false;
         final ServerLevel level = player.serverLevel();
         final Direction facing = player.getDirection();
@@ -114,9 +117,11 @@ public final class HuntTrial {
             if (Math.abs(pos.getY() - player.getY()) > 2 || !level.getWorldBorder().isWithinBounds(pos)
                 || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)
                 || !level.noCollision(space) || level.containsAnyLiquid(space)) continue;
+            final ItemStack reward = prize.get();
+            if (reward.isEmpty()) return false;
             final HuntTrial trial = reserve(player, id, pos, reward);
             if (trial == null || !trial.start(data -> spawn.apply(data, pos))) return false;
-            necklace.getOrCreateTagElement("HuntTide").putLong("delivered", tide.issued().delivered());
+            necklace.getOrCreateTagElement("HuntTide").putLong("delivered", node);
             return true;
         }
         return false;
@@ -191,8 +196,14 @@ public final class HuntTrial {
     public static void completed(String id, UUID instance, UUID owner, Entity gate, CompoundTag data) {
         final HuntTrial trial = match(id, instance, owner, gate, data);
         if (trial == null || trial.gate != gate || !trial.started || !active.remove(owner, trial) || !trial.present()) return;
-        if (DOCK.equals(id)) Hunt.qualify(trial.player, trial.run);
-        else HuntField.grant(trial.player, trial.reward);
+        final ItemStack reward = trial.reward;
+        final CompoundTag tag = reward.getTag();
+        if (tag != null && tag.contains("HuntExtras", Tag.TAG_LIST)) {
+            final var extras = tag.getList("HuntExtras", Tag.TAG_COMPOUND);
+            reward.removeTagKey("HuntExtras");
+            for (int i = 0; i < extras.size(); i++) HuntField.grant(trial.player, ItemStack.of(extras.getCompound(i)));
+        }
+        HuntField.grant(trial.player, reward);
     }
 
     public static void closed(String id, UUID instance, UUID owner, Entity gate, CompoundTag data) {

@@ -21,11 +21,8 @@ record HuntTide(long total, long delivered) {
         return total / NODE == after.total / NODE ? 0 : charge() / NODE + 1;
     }
 
-    int next() {
-        return delivered < total / NODE ? (int) (delivered % 3) + 1 : 0;
-    }
-
-    HuntTide issued() {
-        return new HuntTide(total, delivered + 1);
+    long nextGate(boolean finalOnly) {
+        final long next = finalOnly ? (delivered / 3 + 1) * 3 : delivered + 1;
+        return next <= total / NODE ? next : 0;
     }
 }

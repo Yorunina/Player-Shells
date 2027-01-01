@@ -16,8 +16,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -38,11 +36,10 @@ public final class HuntField {
     private static final String PREY = "rogue_hunt_mob";
     private static final int PERSONAL = 8, REGIONAL = 12;
     private static final Map<Mob, Target> tracked = new HashMap<>();
-    private static final Map<ServerPlayer, Long> lastKills = new HashMap<>();
 
     @FunctionalInterface
     public interface Reward {
-        void accept(ServerPlayer killer, Mob mob, CompoundTag prey, boolean rapid);
+        void accept(ServerPlayer killer, Mob mob, CompoundTag prey);
     }
 
     private static Reward reward;
@@ -62,7 +59,6 @@ public final class HuntField {
     @SubscribeEvent
     public static void stop(ServerStoppedEvent event) {
         tracked.clear();
-        lastKills.clear();
         reward = null;
     }
 
@@ -110,20 +106,12 @@ public final class HuntField {
         return before.crossed(after);
     }
 
-    private static void enhanceTide(Mob mob, int stage) {
-        if (stage < 2) return;
-        final AttributeInstance health = mob.getAttribute(Attributes.MAX_HEALTH);
-        if (health != null) health.setBaseValue(health.getBaseValue() * (stage == 3 ? 2.5 : 1.5));
-        final AttributeInstance speed = mob.getAttribute(Attributes.MOVEMENT_SPEED);
-        if (speed != null) speed.setBaseValue(speed.getBaseValue() * (stage == 3 ? 1.25 : 1.15));
-    }
-
     static boolean nearGate(ServerPlayer player) {
         return !player.serverLevel().getEntities(player, player.getBoundingBox().inflate(64),
             e -> BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getNamespace().equals("gateways")).isEmpty();
     }
 
-    public static void lure(ServerPlayer player, ItemStack tracker, int interval, int count, Supplier<Mob> create,
+    public static void lure(ServerPlayer player, int interval, int count, Supplier<Mob> create,
                             BiConsumer<Mob, Integer> enhance) {
         final ServerLevel level = player.serverLevel();
         if (!Hunt.isActive(player) || safe(player) || level.getDifficulty() == Difficulty.PEACEFUL) return;
@@ -138,9 +126,7 @@ public final class HuntField {
         if (slots <= 0 || nearGate(player)) return;
         final double distance = Math.hypot(player.getX(), player.getZ());
         final int rank = distance < 160 ? 0 : 1 + (int) ((distance - 160) / 64);
-        final HuntTide tide = tide(tracker);
-        int stage = tide.next();
-        slots = Math.min(slots, count + (stage == 0 ? 0 : 1));
+        slots = Math.min(slots, count);
         int spawned = 0;
         for (int i = 0; i < slots; i++) {
             Mob mob = create.get();
@@ -148,20 +134,12 @@ public final class HuntField {
             final CompoundTag tag = mob.getPersistentData();
             tag.putBoolean(PREY, true);
             tag.putInt("rogue_hunt_rank", rank);
-            boolean bonus = stage != 0;
-            if (bonus) tag.putInt("tideEvent", stage);
-            else tag.putInt("tideGain", HuntTide.gain(interval, count));
+            tag.putInt("tideGain", HuntTide.gain(interval, count));
             enhance.accept(mob, rank);
-            if (bonus) enhanceTide(mob, stage);
             mob.setHealth(mob.getMaxHealth());
             mob.setTarget(player);
-            if (bonus) mob.setGlowingTag(true);
             if (!level.addFreshEntity(mob)) continue;
             tracked.put(mob, new Target(player, Hunt.currentRun(player)));
-            if (bonus) {
-                tracker.getOrCreateTagElement("HuntTide").putLong("delivered", tide.issued().delivered());
-                stage = 0;
-            }
             spawned++;
         }
         if (spawned == 0) player.displayClientMessage(Component.translatable("hunt.kubejs.no_space"), true);
@@ -180,7 +158,6 @@ public final class HuntField {
         if (event.getLevel().isClientSide()) return;
         if (event.getEntity() instanceof Mob mob) tracked.remove(mob);
         if (event.getEntity() instanceof ServerPlayer player) {
-            lastKills.remove(player);
             final List<Mob> leaving = tracked.entrySet().stream().filter(e -> e.getValue().owner == player).map(Map.Entry::getKey).toList();
             leaving.forEach(Entity::discard);
         }
@@ -199,14 +176,7 @@ public final class HuntField {
         if (prey == null) return;
         event.getDrops().removeIf(drop -> drop.getItem().is(Items.IRON_INGOT));
         if (reward == null || !(mob.getKillCredit() instanceof ServerPlayer killer) || !Hunt.isActive(killer)) return;
-        final CompoundTag tag = mob.getPersistentData();
-        boolean rapid = false;
-        if (tag.getInt("rogue_hunt_rank") > 0) {
-            final long now = killer.serverLevel().getGameTime();
-            final Long previous = lastKills.put(killer, now);
-            rapid = previous != null && now >= previous && now - previous <= 12 * 20;
-        }
-        reward.accept(killer, mob, tag, rapid);
+        reward.accept(killer, mob, mob.getPersistentData());
     }
 
     public static void grant(ServerPlayer player, ItemStack stack) {

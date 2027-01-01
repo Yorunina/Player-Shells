@@ -36,11 +36,6 @@ public final class CommonEvents {
     }
 
     @SubscribeEvent
-    public static void onArrival(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) Hunt.finishExit(player);
-    }
-
-    @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             Hunt.onLogin(player);
