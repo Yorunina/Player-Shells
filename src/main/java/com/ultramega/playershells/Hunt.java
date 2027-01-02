@@ -33,15 +33,20 @@ import static com.ultramega.playershells.utils.MathUtils.findTargetLevel;
 public final class Hunt {
     public static final String TYPE = "rogue_hunt";
     private static final String RUN = "huntRun";
-    private static final TagKey<Item> HUNT_EXIT_KEYS = TagKey.create(Registries.ITEM, new ResourceLocation(PlayerShells.MODID, "hunt_exit_keys"));
+    private static TagKey<Item> exitKeys;
     private static PositionReference entry;
 
     private enum Exit { PARK, DEATH, RECOVER }
 
     private Hunt() {}
 
-    public static void setEntry(PositionReference gateway) {
+    public static void setEntry(PositionReference gateway, ResourceLocation keyTag) {
+        exitKeys = TagKey.create(Registries.ITEM, keyTag);
         entry = gateway;
+    }
+
+    public static boolean isExitKey(ItemStack stack) {
+        return exitKeys != null && stack.is(exitKeys);
     }
 
     public static boolean isHunter(ServerPlayer player) {
@@ -198,7 +203,7 @@ public final class Hunt {
         if (gate == null || !gate.isGateway() || gate.getShellState() != CREATE) return deny(player, "no_gateway");
         if (HuntTrial.busy(player)) return deny(player, "locked");
         final ItemStack held = player.getMainHandItem();
-        if (held.is(HUNT_EXIT_KEYS)) {
+        if (isExitKey(held)) {
             final ServerLevel level = player.getServer().overworld();
             final PositionReference target = landing(level, BlockPos.of(run.getLong("pos")));
             if (target == null) return deny(player, "blocked");
