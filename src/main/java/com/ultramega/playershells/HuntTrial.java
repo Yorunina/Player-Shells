@@ -11,7 +11,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -170,7 +169,6 @@ public final class HuntTrial {
         } catch (RuntimeException ex) {
             com.mojang.logging.LogUtils.getLogger().error("Could not open hunt trial {} at {}", id, station, ex);
         }
-        player.sendSystemMessage(Component.translatable("hunt.kubejs.trial.interrupted"));
     }
 
     private static HuntTrial match(String id, UUID instance, UUID owner, Entity gate, CompoundTag data) {
